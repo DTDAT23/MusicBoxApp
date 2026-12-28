@@ -1,0 +1,76 @@
+:root {
+    --mb-primary: #5b4bff;
+    --mb-primary-hover: #4838e8;
+    --mb-dark: #151722;
+    --mb-bg: #f6f7fb;
+    --mb-accent: #ff4d8d;
+}
+
+body {
+    background-color: var(--mb-bg);
+    color: #1f2430;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+
+main.mb-main {
+    flex: 1;
+}
+
+.mb-navbar {
+    background: linear-gradient(90deg, var(--mb-dark) 0%, #221f3a 100%);
+}
+
+.btn-mb {
+    background-color: var(--mb-primary);
+    border-color: var(--mb-primary);
+    color: #fff;
+}
+
+.btn-mb:hover,
+.btn-mb:focus {
+    background-color: var(--mb-primary-hover);
+    border-color: var(--mb-primary-hover);
+    color: #fff;
+}
+
+.text-mb {
+    color: var(--mb-primary) !important;
+}
+
+.mb-hero {
+    background: linear-gradient(135deg, #1b1934 0%, #3a2d78 60%, #5b4bff 100%);
+    color: #fff;
+    border-radius: 1rem;
+}
+
+.mb-card {
+    border: 0;
+    border-radius: 0.9rem;
+    box-shadow: 0 6px 20px rgba(21, 23, 34, 0.06);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mb-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 26px rgba(21, 23, 34, 0.1);
+}
+
+.mb-room-img {
+    height: 190px;
+    object-fit: cover;
+    border-top-left-radius: 0.9rem;
+    border-top-right-radius: 0.9rem;
+}
+
+.mb-loyalty-card {
+    background: linear-gradient(135deg, #19172e 0%, #4838e8 100%);
+    color: #fff;
+    border-radius: 1rem;
+}
+
+.mb-footer {
+    background-color: var(--mb-dark);
+    color: #cfd3e6;
+}
