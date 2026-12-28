@@ -59,6 +59,7 @@ class User(BaseModel, UserMixin):
 
 class Room(BaseModel):
     room_number = Column(String(20), nullable=False, unique=True)
+    image = Column(String(255), nullable=True)
     status = Column(Enum(RoomStEnum), default=RoomStEnum.AVAILABLE, nullable=False)
     details = Column(TEXT)
 
@@ -154,6 +155,7 @@ class MenuCategory(BaseModel):
 
 class MenuItem(BaseModel):
     name = Column(String(100), nullable=False)
+    image = Column(String(255), nullable=True)
     price = Column(Float, nullable=False)
     description = Column(TEXT)
     active = Column(Boolean, default=True, nullable=False)
