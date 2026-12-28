@@ -4,10 +4,9 @@ from datetime import datetime
 from functools import wraps
 
 from flask import Flask, render_template, request, redirect, flash, session
-
-app = Flask(__name__)
-app.secret_key = "musicbox-dev-secret-key"
-app.config["PAGE_SIZE"] = 6
+from flask_login import login_user, logout_user, current_user
+from musicboxapp import app, db, login, dao
+from musicboxapp.models import UserRoleEnum
 
 DEFAULT_AVATAR = "https://ui-avatars.com/api/?background=5B4BFF&color=fff&name=MB"
 
@@ -252,6 +251,7 @@ def common_responses():
     return {
         "current_user": get_current_user(),
         "room_types": ROOM_TYPES,
+        "UserRoleEnum": UserRoleEnum,
     }
 
 
@@ -325,19 +325,25 @@ def login_view():
         next_url = request.args.get("next") or "/"
 
         user = users.get(username)
+        logout_user()
         if user and user["mat_khau"] == password:
             session["current_username"] = username
             session.modified = True
+            
+            db_user = dao.get_user_by_username(username)
+            if db_user:
+                login_user(db_user)
             flash(f"Chào mừng {user['ho_ten']} quay trở lại!", "success")
             return redirect(next_url)
 
         flash("Thông tin đăng nhập không hợp lệ! Vui lòng kiểm tra lại.", "danger")
-    return render_template("login.html")
+    return render_template('/login.html') if next else redirect('/admin')
 
 
 @app.route("/logout")
 def logout_process():
     session.pop("current_username", None)
+    logout_user()
     flash("Đã đăng xuất tài khoản.", "info")
     return redirect("/login")
 
@@ -520,12 +526,21 @@ def cancel_booking_process(booking_id):
 
     return redirect("/my-bookings")
 
+@login.user_loader
+def get_user(user_id):
+    return dao.get_user_by_id(user_id)
 
 @app.route("/loyalty")
 @login_required_mock
 def loyalty_view():
     return render_template("loyalty.html")
 
+@app.route("/admin")
+@login_required_mock
+def admin_view():
+    return redirect("/admin/")
 
+
+    
 if __name__ == "__main__":
     app.run(debug=True)
