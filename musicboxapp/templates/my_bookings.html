@@ -1,0 +1,129 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Phiếu đặt phòng của tôi{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h2 class="fw-bold mb-1">Phiếu đặt phòng của tôi</h2>
+        <p class="text-muted small mb-0">Theo dõi lịch đặt, mã giao dịch tiền cọc, gia hạn thêm giờ hoặc hủy phiếu đặt.
+        </p>
+    </div>
+    <a href="/" class="btn btn-mb fw-semibold">
+        <i class="bi bi-plus-lg me-1"></i>Đặt phòng mới
+    </a>
+</div>
+
+{% if bookings %}
+<div class="row g-3">
+    {% for b in bookings %}
+    <div class="col-12">
+        <div class="card mb-card p-3 p-md-4">
+            <div class="row align-items-center g-3">
+                <div class="col-md-4">
+                    <div class="d-flex align-items-center gap-3">
+                        <img src="{{ b.phong.hinh_anh }}" width="88" height="68" class="rounded object-fit-cover"
+                            alt="{{ b.phong.ma_phong }}">
+                        <div>
+                            <span class="badge bg-dark mb-1">{{ b.phong.loai_phong.ten_loai }}</span>
+                            <h5 class="fw-bold mb-0">Phòng {{ b.phong.ma_phong }}</h5>
+                            <div class="small text-muted">Mã phiếu: #{{ b.id }} &bull; {{ b.so_nguoi }} khách</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="small">
+                        <div><i class="bi bi-clock text-mb me-1"></i><strong>Bắt đầu:</strong> {{
+                            b.gio_bat_dau.replace('T', ' ') }}</div>
+                        <div><i class="bi bi-clock-history text-mb me-1"></i><strong>Kết thúc:</strong> {{
+                            b.gio_ket_thuc.replace('T', ' ') }} ({{ b.so_gio_hat }} giờ)</div>
+                        <div class="mt-1 text-muted">
+                            Cọc đã đóng: <strong class="text-dark">{{ "{:,.0f}".format(b.giao_dich_coc.so_tien_coc) }}
+                                VNĐ</strong>
+                            (<code>{{ b.giao_dich_coc.ma_giao_dich }}</code>)
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4 text-md-end">
+                    <div class="mb-2">
+                        {% if b.trang_thai == 'CHO_NHAN_PHONG' %}
+                        <span class="badge bg-primary px-3 py-2">Đã cọc - Chờ nhận phòng</span>
+                        {% elif b.trang_thai == 'DANG_HAT' %}
+                        <span class="badge bg-success px-3 py-2">Đang sử dụng</span>
+                        {% elif b.trang_thai == 'HOAN_THANH' %}
+                        <span class="badge bg-secondary px-3 py-2">Hoàn thành</span>
+                        {% else %}
+                        <span class="badge bg-danger px-3 py-2">Đã hủy</span>
+                        {% endif %}
+                    </div>
+
+                    {% if b.trang_thai == 'CHO_NHAN_PHONG' %}
+                    <div class="d-flex justify-content-md-end gap-2">
+                        <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
+                            data-bs-target="#extendModal"
+                            onclick="openExtendModal({{ b.id }}, '{{ b.phong.ma_phong }}', '{{ b.gio_ket_thuc }}')">
+                            <i class="bi bi-hourglass-split me-1"></i>Gia hạn giờ
+                        </button>
+                        <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal"
+                            data-bs-target="#cancelModal"
+                            onclick="openCancelModal({{ b.id }}, '{{ b.phong.ma_phong }}')">
+                            <i class="bi bi-x-circle me-1"></i>Hủy đặt
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="modal fade" id="extendModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" id="extendBookingForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold">Gia hạn phòng <span id="extendRoomCode" class="text-mb"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2">Giờ kết thúc hiện tại: <strong id="extendCurrentEnd"></strong></p>
+                <label for="gio_ket_thuc_moi" class="form-label fw-semibold">Chọn giờ kết thúc mới</label>
+                <input type="datetime-local" class="form-control" id="gio_ket_thuc_moi" name="gio_ket_thuc_moi"
+                    required>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+                <button type="submit" class="btn btn-mb fw-semibold">Lưu gia hạn</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="cancelModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <form method="post" id="cancelBookingForm" class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title fw-bold text-danger">Xác nhận hủy đặt phòng</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                Bạn có chắc chắn muốn hủy phiếu đặt phòng <strong id="cancelRoomCode"></strong> không?
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-bs-dismiss="modal">Giữ lại</button>
+                <button type="submit" class="btn btn-danger fw-semibold">Xác nhận hủy</button>
+            </div>
+        </form>`
+    </div>
+</div>
+{% else %}
+<div class="card mb-card p-5 text-center">
+    <i class="bi bi-calendar2-x fs-1 text-muted mb-2"></i>
+    <h5 class="fw-bold">Bạn chưa có phiếu đặt phòng nào</h5>
+    <p class="text-muted small">Hãy chọn khung giờ yêu thích và đặt ngay một phòng hát riêng tư nhé!</p>
+    <div><a href="/" class="btn btn-mb">Khám phá phòng trống</a></div>
+</div>
+{% endif %}
+{% endblock %}
