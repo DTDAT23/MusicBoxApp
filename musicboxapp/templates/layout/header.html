@@ -62,6 +62,11 @@
                             Booking chờ check-in
                         </a>
                     </li>
+                    <li>
+                        <a class="nav-link" href="{{ url_for('cashier_invoices_view') }}">
+                            Hóa đơn đang mở
+                        </a>
+                    </li>
                     {% endif %}
 
                     {% if current_user.user_role == UserRoleEnum.ADMIN %}

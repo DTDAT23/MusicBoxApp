@@ -1,0 +1,170 @@
+{% extends "layout/base.html" %}
+
+{% block title %}Biên nhận #{{ invoice.id }}{% endblock %}
+
+{% block header %}{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+<style>
+    .receipt-paper {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 32px;
+        background: white;
+        border: 1px solid #ddd;
+        border-radius: 12px;
+    }
+
+    @media print {
+        @page {
+            size: A4;
+            margin: 12mm;
+        }
+
+        body {
+            background: white !important;
+        }
+
+        .mb-main {
+            width: 100% !important;
+            max-width: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        .receipt-paper {
+            max-width: none;
+            padding: 0;
+            border: 0;
+            border-radius: 0;
+        }
+
+        .receipt-actions,
+        .alert {
+            display: none !important;
+        }
+    }
+</style>
+
+<div class="receipt-paper">
+    <div class="text-center mb-4">
+        <h2 class="fw-bold">MUSIC BOX KARAOKE</h2>
+        <h4>HÓA ĐƠN THANH TOÁN</h4>
+        <div>Mã hóa đơn: #{{ invoice.id }}</div>
+        <div>
+            Thời gian thanh toán:
+            {{ invoice.paid_at.strftime("%d/%m/%Y %H:%M")
+               if invoice.paid_at else invoice.created_at.strftime("%d/%m/%Y %H:%M") }}
+        </div>
+    </div>
+
+    <div class="row mb-3">
+        <div class="col-sm-6">
+            <strong>Khách hàng:</strong>
+            {{ invoice.booking.customer.full_name }}<br>
+            <strong>Số điện thoại:</strong>
+            {{ invoice.booking.customer.phone or "—" }}
+        </div>
+
+        <div class="col-sm-6">
+            <strong>Phòng:</strong>
+            {{ invoice.booking.room.room_number }}
+            — {{ invoice.booking.room.room_type.name }}<br>
+            <strong>Thu ngân:</strong>
+            {{ invoice.cashier.full_name }}
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <strong>Thời gian đặt:</strong>
+        {{ invoice.booking.start_time.strftime("%d/%m/%Y %H:%M") }}
+        – {{ invoice.booking.end_time.strftime("%d/%m/%Y %H:%M") }}
+    </div>
+
+    <table class="table table-sm align-middle">
+        <thead>
+            <tr>
+                <th>Món</th>
+                <th class="text-center">SL</th>
+                <th class="text-end">Đơn giá</th>
+                <th class="text-end">Thành tiền</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for line in invoice.items %}
+            <tr>
+                <td>{{ line.menu_item.name }}</td>
+                <td class="text-center">{{ line.quantity }}</td>
+                <td class="text-end">
+                    {{ "{:,.0f}".format(line.unit_price) }} VNĐ
+                </td>
+                <td class="text-end">
+                    {{ "{:,.0f}".format(line.quantity * line.unit_price) }} VNĐ
+                </td>
+            </tr>
+            {% else %}
+            <tr>
+                <td colspan="4" class="text-center text-muted">
+                    Không có món gọi thêm
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <div class="ms-auto" style="max-width: 360px">
+        <div class="d-flex justify-content-between">
+            <span>Tiền phòng</span>
+            <span>{{ "{:,.0f}".format(invoice.room_amount) }} VNĐ</span>
+        </div>
+        <div class="d-flex justify-content-between">
+            <span>Tiền món</span>
+            <span>{{ "{:,.0f}".format(invoice.food_amount) }} VNĐ</span>
+        </div>
+        <div class="d-flex justify-content-between">
+            <span>Giảm giá thành viên</span>
+            <span>- {{ "{:,.0f}".format(invoice.discount_amount) }} VNĐ</span>
+        </div>
+        <hr>
+        <div class="d-flex justify-content-between fw-bold">
+            <span>Tổng hóa đơn</span>
+            <span>{{ "{:,.0f}".format(invoice.total_amount) }} VNĐ</span>
+        </div>
+        <div class="d-flex justify-content-between">
+            <span>Đã đặt cọc</span>
+            <span>{{ "{:,.0f}".format(deposit_paid) }} VNĐ</span>
+        </div>
+        <div class="d-flex justify-content-between fw-bold text-danger">
+            <span>Còn phải thu</span>
+            <span>{{ "{:,.0f}".format(amount_due) }} VNĐ</span>
+        </div>
+        <div class="d-flex justify-content-between mt-2">
+            <span>Thanh toán bằng</span>
+            <span>
+                {% if invoice.payment_method == "CASH" %}
+                    Tiền mặt
+                {% elif invoice.payment_method == "QR_BANK" %}
+                    Chuyển khoản
+                {% else %}
+                    {{ invoice.payment_method }}
+                {% endif %}
+            </span>
+        </div>
+    </div>
+
+    <p class="text-center mt-4 mb-0">
+        Cảm ơn quý khách. Hẹn gặp lại!
+    </p>
+</div>
+
+<div class="receipt-actions text-center mt-3">
+    <button type="button" class="btn btn-primary" onclick="window.print()">
+        In / Lưu hóa đơn PDF
+    </button>
+    <a href="{{ url_for('cashier_invoices_view') }}"
+       class="btn btn-outline-secondary">
+        Quay lại danh sách
+    </a>
+</div>
+{% endblock %}

@@ -103,6 +103,7 @@ class DepositTransaction(BaseModel):
 
 class Invoice(BaseModel):
     created_at = Column(DateTime, default=datetime.now, nullable=False)
+    paid_at = Column(DateTime, nullable=True)
 
     room_amount = Column(Float, default=0, nullable=False)
     food_amount = Column(Float, default=0, nullable=False)
