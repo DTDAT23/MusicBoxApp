@@ -85,6 +85,8 @@ def add_user(full_name, username, password, email, phone, avatar_file=None):
     db.session.commit()
     return user
 
+def load_all_rooms():
+    return Room.query.order_by(Room.room_number.asc()).all()
 
 def load_room_types():
     return RoomType.query.order_by(RoomType.hourly_price.asc()).all()
@@ -244,6 +246,17 @@ def check_in_booking(booking_id, cashier_id):
     db.session.commit()
 
     return booking, invoice, None
+
+def get_active_invoice_for_room(room_id):
+    return (
+        Invoice.query.join(Booking).join(Room)
+        .filter(
+            Room.id == room_id,
+            Room.status == RoomStEnum.IN_USE,
+            Booking.status == BookingStEnum.CHECKED_IN,
+            Invoice.status == PaymentStEnum.PENDING,
+        ).order_by(Invoice.created_at.desc()).first()
+    )
 
 def stats_revenue_by_room(start_dt, end_dt):
     return (

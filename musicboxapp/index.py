@@ -1,7 +1,7 @@
 import math
 from datetime import datetime, timedelta
 
-from flask import flash, redirect, render_template, request
+from flask import flash, redirect, render_template, request, session
 from flask_login import current_user, login_required, login_user, logout_user
 
 from musicboxapp import app, dao, db, login, utils
@@ -83,6 +83,28 @@ def cashier_bookings_view():
         "cashier/bookings.html",
         bookings=bookings,
     )
+
+@app.route("/tablet/setup", methods=["GET", "POST"])
+@login_required
+def tablet_setup_view():
+    if current_user.user_role != UserRoleEnum.ADMIN :
+        flash("Chỉ admin mới được ghép tablet với phòng.", "danger")
+        return redirect("/")
+
+    if request.method == "POST":
+        room_id = utils.safe_int(request.form.get("room_id"))
+        room = dao.get_room_by_id(room_id) if room_id else None
+
+        if room is None:
+            flash("Không tìm thấy phòng đã chọn.", "warning")
+            return redirect("/tablet/setup")
+
+        session["tablet_room_id"] = room.id
+        flash(f"Tablet đã được ghép với phòng {room.room_number}.", "success")
+        return redirect("/")
+
+    rooms = dao.load_all_rooms()
+    return render_template("tablet/setup.html", rooms=rooms)
 
 @app.route("/")
 def index():
