@@ -1,0 +1,45 @@
+{% extends "layout/base.html" %}
+
+{% block title %}Booking chờ check-in{% endblock %}
+
+{% block content %}
+<h2 class="mb-4">Booking chờ check-in</h2>
+
+{% if bookings %}
+<table class="table align-middle">
+    <thead>
+        <tr>
+            <th>Mã booking</th>
+            <th>Khách hàng</th>
+            <th>Phòng</th>
+            <th>Thời gian</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for b in bookings %}
+        <tr>
+            <td>#{{ b.id }}</td>
+            <td>{{ b.customer.full_name }}</td>
+            <td>{{ b.room.room_number }}</td>
+            <td>
+                {{ b.start_time.strftime("%d/%m/%Y %H:%M") }}
+                –
+                {{ b.end_time.strftime("%H:%M") }}
+            </td>
+            <td>
+                <form method="post"
+                      action="{{ url_for('check_in_booking_process', booking_id=b.id) }}">
+                    <button type="submit" class="btn btn-primary btn-sm">
+                        Check-in
+                    </button>
+                </form>
+            </td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<div class="alert alert-info">Hiện không có booking chờ check-in.</div>
+{% endif %}
+{% endblock %}
