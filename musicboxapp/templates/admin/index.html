@@ -4,7 +4,7 @@
 {% if current_user.is_authenticated %}
 <div class="row">
   <div class="col-lg-12">
-    <h4 class="text-success">Chào Administrator {{ current_user.ho_ten }}!</h4>
+    <h4 class="text-success">Chào Administrator {{ current_user.full_name }}!</h4>
   </div>
 </div>
 {% else %}
@@ -13,8 +13,7 @@
 
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<!-- Thêm script của chart dưới đây --> 
- <script> 
+<script>
 
- </script>
+</script>
 {% endblock %}
