@@ -35,7 +35,6 @@
                             Phiếu đặt của tôi
                         </a>
                     </li>
-
                     <li class="nav-item">
                         <a class="nav-link {% if request.path == '/loyalty' %}active{% endif %}"
                            href="/loyalty">
@@ -43,6 +42,18 @@
                             Thẻ thân thiết
                         </a>
                     </li>
+                        {% if can_order_on_tablet %}
+                            <li class="nav-item">
+                                <a class="nav-link {% if request.path.startswith('/tablet/cart') %}active{% endif %}"
+                                   href="{{ url_for('tablet_cart_view') }}">
+                                    <i class="bi bi-cart3 me-1"></i>
+                                    Giỏ món
+                                    <span class="badge rounded-pill bg-danger tablet-cart-counter">
+                                        {{ tablet_cart_summary.total_quantity }}
+                                    </span>
+                                </a>
+                            </li>
+                        {% endif %}
                     {% endif %}
 
                     {% if current_user.user_role in [UserRoleEnum.ADMIN, UserRoleEnum.CASHIER] %}

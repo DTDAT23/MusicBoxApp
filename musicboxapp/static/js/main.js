@@ -69,3 +69,103 @@ document.addEventListener("DOMContentLoaded", function () {
         updateBookingEstimate();
     }
 });
+
+
+function updateTabletCartUI(data) {
+    document.querySelectorAll(".tablet-cart-counter").forEach((element) => {
+        element.textContent = data.total_quantity;
+    });
+
+    document.querySelectorAll(".tablet-cart-amount").forEach((element) => {
+        element.textContent = formatVnd(data.total_amount);
+    });
+}
+
+function addToTabletCart(menuItemId, quantity) {
+    fetch("/api/tablet/cart", {
+        method: "post",
+        body: JSON.stringify({
+            id: menuItemId,
+            quantity: Number(quantity)
+        }),
+        headers: {
+            "Content-Type": "application/json"
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+
+        updateTabletCartUI(data);
+    })
+    .catch(() => alert("Không kết nối được với hệ thống."));
+}
+
+
+function updateTabletCart(menuItemId, quantity) {
+    fetch(`/api/tablet/cart/${menuItemId}`, {
+        method: "put",
+        body: JSON.stringify({
+            quantity: Number(quantity)
+        }),
+        headers: {
+            "Content-Type": "application/json"
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+
+        updateTabletCartUI(data);
+    })
+    .catch(() => alert("Không kết nối được với hệ thống."));
+}
+
+
+function deleteTabletCart(menuItemId) {
+    if (!confirm("Bạn chắc chắn muốn xóa món này?")) return;
+
+    fetch(`/api/tablet/cart/${menuItemId}`, {
+        method: "delete"
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.error) {
+            alert(data.error);
+            return;
+        }
+
+        updateTabletCartUI(data);
+
+        const row = document.getElementById(`tablet-cart-item-${menuItemId}`);
+        if (row) row.remove();
+
+        if (data.total_quantity === 0) {
+            location.reload();
+        }
+    })
+    .catch(() => alert("Không kết nối được với hệ thống."));
+}
+
+function confirmTabletOrder() {
+    if (!confirm("Bạn xác nhận gửi các món này vào hóa đơn phòng?")) return;
+
+    fetch("/api/tablet/order/confirm", {
+        method: "post"
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.status === 200) {
+            window.location.href = "/tablet/order";
+        } else {
+            alert(data.error || "Chưa thể xác nhận món.");
+        }
+    })
+    .catch(() => alert("Không kết nối được với hệ thống."));
+}
