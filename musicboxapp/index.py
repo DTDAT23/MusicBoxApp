@@ -8,7 +8,7 @@ from musicboxapp import app, dao, db, login, utils
 from musicboxapp.models import BookingStEnum, UserRoleEnum
 from vnqr import build_vietqr, render_qr, verify_crc
 
-
+from musicboxapp.utils import VIP_VISIT_THRESHOLD
 
 @login.user_loader
 def get_user(user_id):
@@ -49,6 +49,7 @@ def common_responses():
         "tablet_cart_summary": utils.count_tablet_cart(
             session.get("tablet_cart")
         ),
+        "VIP_VISIT_THRESHOLD": utils.VIP_VISIT_THRESHOLD,
     }
 
 @app.route(
@@ -85,6 +86,91 @@ def check_in_booking_process(booking_id):
 
     return redirect("/cashier/bookings")
 
+@app.route(
+    "/cashier/invoices/<int:invoice_id>/pay",
+    methods=["POST"],
+)
+@login_required
+def pay_invoice_process(invoice_id):
+    if current_user.user_role not in (
+        UserRoleEnum.ADMIN,
+        UserRoleEnum.CASHIER,
+    ):
+        flash("Bạn không có quyền thanh toán hóa đơn.", "danger")
+        return redirect("/")
+
+    payment_method = (
+        request.form.get("payment_method") or ""
+    ).strip()
+
+    try:
+        invoice, summary = dao.settle_invoice(
+            invoice_id=invoice_id,
+            cashier_id=current_user.id,
+            payment_method=payment_method,
+        )
+    except ValueError as ex:
+        db.session.rollback()
+        flash(str(ex), "warning")
+        return redirect(url_for("cashier_invoices_view"))
+    except Exception:
+        db.session.rollback()
+        flash("Có lỗi khi hoàn tất thanh toán hóa đơn.", "danger")
+        return redirect(url_for("cashier_invoices_view"))
+
+    flash(
+        f"Đã thanh toán hóa đơn #{invoice.id}. "
+        f"Giảm giá {summary['discount_amount']:,.0f} VNĐ; "
+        f"tiền cọc {summary['deposit_paid']:,.0f} VNĐ; "
+        f"đã thu thêm {summary['amount_due']:,.0f} VNĐ.",
+        "success",
+    )
+    return redirect(
+        url_for("cashier_invoice_receipt_view", invoice_id=invoice.id)
+    )
+
+@app.route("/cashier/invoices/<int:invoice_id>/receipt")
+@login_required
+def cashier_invoice_receipt_view(invoice_id):
+    if current_user.user_role not in (
+        UserRoleEnum.ADMIN,
+        UserRoleEnum.CASHIER,
+    ):
+        flash("Bạn không có quyền xem biên nhận.", "danger")
+        return redirect("/")
+
+    receipt = dao.load_paid_invoice_receipt(invoice_id)
+
+    if receipt is None:
+        flash("Không tìm thấy hóa đơn đã thanh toán.", "warning")
+        return redirect(url_for("cashier_invoices_view"))
+
+    return render_template(
+        "cashier/invoice_receipt.html",
+        **receipt,
+    )
+
+@app.route("/cashier/invoices")
+@login_required
+def cashier_invoices_view():
+    if current_user.user_role not in (
+        UserRoleEnum.ADMIN,
+        UserRoleEnum.CASHIER,
+    ):
+        flash("Bạn không có quyền xem hóa đơn.", "danger")
+        return redirect("/")
+
+    invoices = dao.load_open_invoices()
+    summaries = {
+        invoice.id: dao.get_invoice_checkout_summary(invoice)
+        for invoice in invoices
+    }
+    return render_template(
+        "cashier/invoices.html",
+        invoices=invoices,
+        summaries=summaries,
+    )
+
 @app.route("/cashier/bookings")
 @login_required
 def cashier_bookings_view():
@@ -100,6 +186,7 @@ def cashier_bookings_view():
         "cashier/bookings.html",
         bookings=bookings,
     )
+
 
 @app.route("/tablet/setup", methods=["GET", "POST"])
 @login_required

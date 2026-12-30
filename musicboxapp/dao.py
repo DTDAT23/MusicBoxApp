@@ -18,6 +18,7 @@ from musicboxapp.models import (
     User,
     UserRoleEnum, MenuCategory, InvoiceItem, MenuItem,
 )
+from musicboxapp.utils import VIP_VISIT_THRESHOLD
 
 
 def hash_password(password):
@@ -91,6 +92,19 @@ def load_all_rooms():
 def load_room_types():
     return RoomType.query.order_by(RoomType.hourly_price.asc()).all()
 
+def load_open_invoices():
+    return (
+        Invoice.query
+        .join(Booking)
+        .join(Room)
+        .filter(
+            Invoice.status == PaymentStEnum.PENDING,
+            Booking.status == BookingStEnum.CHECKED_IN,
+            Room.status == RoomStEnum.IN_USE,
+        )
+        .order_by(Invoice.created_at.asc())
+        .all()
+    )
 
 def get_room_by_id(room_id):
     return db.session.get(Room, room_id)
@@ -477,3 +491,129 @@ def load_card_usage_history(kw=None, month=None):
         query = query.filter(Invoice.created_at >= start_dt, Invoice.created_at < end_dt)
 
     return query.order_by(Invoice.created_at.desc(), Invoice.id.desc()).all()
+
+
+def get_invoice_checkout_summary(invoice):
+    booking = invoice.booking
+
+    duration_hours = max(
+        0,
+        (booking.end_time - booking.start_time).total_seconds() / 3600
+    )
+    room_amount = round(
+        duration_hours * booking.room.room_type.hourly_price
+    )
+
+    food_amount = sum(
+        line.quantity * line.unit_price
+        for line in invoice.items
+    )
+
+    card = booking.customer.membership_card
+    month_key = datetime.now().strftime("%Y-%m")
+
+    visit_count = 0
+    if card and card.count_month == month_key:
+        visit_count = card.monthly_visit_count
+
+    is_vip = bool(
+        card
+        and card.active
+        and visit_count >= VIP_VISIT_THRESHOLD
+    )
+
+    discount_percent = (
+        card.discount_percent if is_vip else 0
+    )
+    subtotal = room_amount + food_amount
+    discount_amount = round(
+        subtotal * discount_percent / 100
+    )
+    total_amount = max(0, subtotal - discount_amount)
+
+    deposit_paid = sum(
+        deposit.amount
+        for deposit in booking.deposit_transactions
+        if deposit.status == PaymentStEnum.PAID
+    )
+    amount_due = max(0, total_amount - deposit_paid)
+
+    return {
+        "month_key": month_key,
+        "duration_hours": duration_hours,
+        "room_amount": room_amount,
+        "food_amount": food_amount,
+        "discount_amount": discount_amount,
+        "total_amount": total_amount,
+        "deposit_paid": deposit_paid,
+        "amount_due": amount_due,
+        "has_card": card is not None,
+        "card_active": bool(card and card.active),
+        "is_vip": is_vip,
+        "visit_count": visit_count,
+        "discount_percent": discount_percent,
+    }
+
+def settle_invoice(invoice_id, cashier_id, payment_method):
+    invoice = db.session.get(Invoice, invoice_id)
+
+    if invoice is None:
+        raise ValueError("Không tìm thấy hóa đơn.")
+
+    if invoice.status != PaymentStEnum.PENDING:
+        raise ValueError("Hóa đơn này đã được thanh toán hoặc đã đóng.")
+
+    if (
+        invoice.booking.status != BookingStEnum.CHECKED_IN
+        or invoice.booking.room.status != RoomStEnum.IN_USE
+    ):
+        raise ValueError("Booking hoặc phòng không còn ở trạng thái đang sử dụng.")
+
+    if payment_method not in ("CASH", "QR_BANK"):
+        raise ValueError("Phương thức thanh toán không hợp lệ.")
+
+    summary = get_invoice_checkout_summary(invoice)
+
+    invoice.room_amount = summary["room_amount"]
+    invoice.food_amount = summary["food_amount"]
+    invoice.discount_amount = summary["discount_amount"]
+    invoice.total_amount = summary["total_amount"]
+    invoice.payment_method = payment_method
+    invoice.cashier_id = cashier_id
+    invoice.status = PaymentStEnum.PAID
+
+    card = invoice.booking.customer.membership_card
+
+    if card and card.active and not invoice.membership_visit_counted:
+        if card.count_month != summary["month_key"]:
+            card.count_month = summary["month_key"]
+            card.monthly_visit_count = 0
+
+        card.monthly_visit_count += 1
+        invoice.membership_visit_counted = True
+
+    invoice.booking.status = BookingStEnum.COMPLETED
+    invoice.booking.room.status = RoomStEnum.AVAILABLE
+
+
+    db.session.commit()
+    invoice.paid_at = datetime.now()
+    return invoice, summary
+
+def load_paid_invoice_receipt(invoice_id):
+    invoice = db.session.get(Invoice, invoice_id)
+
+    if invoice is None or invoice.status != PaymentStEnum.PAID:
+        return None
+
+    deposit_paid = sum(
+        deposit.amount
+        for deposit in invoice.booking.deposit_transactions
+        if deposit.status == PaymentStEnum.PAID
+    )
+
+    return {
+        "invoice": invoice,
+        "deposit_paid": deposit_paid,
+        "amount_due": max(0, invoice.total_amount - deposit_paid),
+    }

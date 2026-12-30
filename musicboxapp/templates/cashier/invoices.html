@@ -1,0 +1,137 @@
+{% extends "layout/base.html" %}
+
+{% block title %}Hóa đơn đang mở{% endblock %}
+
+{% block content %}
+<h2 class="fw-bold mb-4">Hóa đơn đang mở</h2>
+
+{% if invoices %}
+    {% for invoice in invoices %}
+    {% set summary = summaries[invoice.id] %}
+    <div class="card mb-card mb-4">
+        <div class="card-body">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+                <div>
+                    <h5 class="fw-bold mb-1">
+                        Phòng {{ invoice.booking.room.room_number }}
+                    </h5>
+                    <div class="text-muted">
+                        Hóa đơn #{{ invoice.id }}
+                        · {{ invoice.booking.customer.full_name }}
+                    </div>
+                </div>
+
+                <span class="badge bg-warning text-dark">Đang mở</span>
+            </div>
+
+            {% if invoice.items %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-3">
+                    <thead>
+                        <tr>
+                            <th>Món</th>
+                            <th class="text-center">SL</th>
+                            <th class="text-end">Đơn giá</th>
+                            <th class="text-end">Thành tiền</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for line in invoice.items %}
+                        <tr>
+                            <td>{{ line.menu_item.name }}</td>
+                            <td class="text-center">{{ line.quantity }}</td>
+                            <td class="text-end">
+                                {{ "{:,.0f}".format(line.unit_price) }} VNĐ
+                            </td>
+                            <td class="text-end">
+                                {{ "{:,.0f}".format(
+                                    line.quantity * line.unit_price
+                                ) }} VNĐ
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="text-muted mb-3">Chưa có món nào được gửi vào hóa đơn.</p>
+            {% endif %}
+
+            <div class="border-top pt-3">
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Tiền phòng</span>
+                    <span>{{ "{:,.0f}".format(summary.room_amount) }} VNĐ</span>
+                </div>
+
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Tiền món</span>
+                    <span>{{ "{:,.0f}".format(summary.food_amount) }} VNĐ</span>
+                </div>
+
+                {% if summary.is_vip %}
+                <div class="alert alert-success py-2 my-2">
+                    Khách có thẻ thân thiết, đạt {{ summary.visit_count }} lượt tháng này.
+                    Giảm {{ summary.discount_percent|int }}%:
+                    {{ "{:,.0f}".format(summary.discount_amount) }} VNĐ
+                </div>
+                {% elif summary.has_card and not summary.card_active %}
+                <div class="text-muted small my-2">
+                    Thẻ thành viên đang tạm khóa, hóa đơn này không được giảm giá.
+                </div>
+                {% elif summary.has_card %}
+                <div class="text-muted small my-2">
+                    Thẻ có {{ summary.visit_count }} / {{ VIP_VISIT_THRESHOLD }} lượt tháng này;
+                    hóa đơn này chưa đủ điều kiện giảm giá.
+                </div>
+                {% else %}
+                <div class="text-muted small my-2">
+                    Khách hàng chưa có thẻ thành viên.
+                </div>
+                {% endif %}
+
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Giảm giá</span>
+                    <span>- {{ "{:,.0f}".format(summary.discount_amount) }} VNĐ</span>
+                </div>
+
+                <div class="d-flex justify-content-between fw-bold mb-1">
+                    <span>Tổng hóa đơn</span>
+                    <span>{{ "{:,.0f}".format(summary.total_amount) }} VNĐ</span>
+                </div>
+
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Đã đặt cọc</span>
+                    <span>{{ "{:,.0f}".format(summary.deposit_paid) }} VNĐ</span>
+                </div>
+
+                <div class="d-flex justify-content-between fw-bold text-danger fs-5">
+                    <span>Còn phải thu</span>
+                    <span>{{ "{:,.0f}".format(summary.amount_due) }} VNĐ</span>
+                </div>
+            </div>
+
+            <form method="post"
+                  action="{{ url_for('pay_invoice_process', invoice_id=invoice.id) }}"
+                  class="mt-3 d-flex flex-wrap gap-2 align-items-center">
+
+                <select name="payment_method"
+                        class="form-select"
+                        style="max-width: 260px"
+                        required>
+                    <option value="CASH">Tiền mặt</option>
+                    <option value="QR_BANK">Chuyển khoản đã nhận</option>
+                </select>
+
+                <button type="submit" class="btn btn-success">
+                    Thanh toán &amp; in hóa đơn
+                </button>
+            </form>
+        </div>
+    </div>
+    {% endfor %}
+{% else %}
+<div class="alert alert-light border">
+    Hiện không có hóa đơn nào đang mở.
+</div>
+{% endif %}
+{% endblock %}
