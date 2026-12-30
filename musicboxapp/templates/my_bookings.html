@@ -17,17 +17,20 @@
 {% if bookings %}
 <div class="row g-3">
     {% for b in bookings %}
+    {% set hours = ((b.end_time - b.start_time).total_seconds() / 3600) | round(2) %}
+    {% set deposit = b.deposit_transactions[0] if b.deposit_transactions else None %}
     <div class="col-12">
         <div class="card mb-card p-3 p-md-4">
             <div class="row align-items-center g-3">
                 <div class="col-md-4">
                     <div class="d-flex align-items-center gap-3">
-                        <img src="{{ b.phong.hinh_anh }}" width="88" height="68" class="rounded object-fit-cover"
-                            alt="{{ b.phong.ma_phong }}">
+                        <img src="{{ b.room.image }}" width="88" height="68" class="rounded object-fit-cover"
+                            alt="{{ b.room.room_number }}">
                         <div>
-                            <span class="badge bg-dark mb-1">{{ b.phong.loai_phong.ten_loai }}</span>
-                            <h5 class="fw-bold mb-0">Phòng {{ b.phong.ma_phong }}</h5>
-                            <div class="small text-muted">Mã phiếu: #{{ b.id }} &bull; {{ b.so_nguoi }} khách</div>
+                            <span class="badge bg-dark mb-1">{{ b.room.room_type.name }}</span>
+                            <h5 class="fw-bold mb-0">Phòng {{ b.room.room_number }}</h5>
+                            <div class="small text-muted">Mã phiếu: #{{ b.id }}{% if b.note %} &bull; {{ b.note }}{%
+                                endif %}</div>
                         </div>
                     </div>
                 </div>
@@ -35,40 +38,41 @@
                 <div class="col-md-4">
                     <div class="small">
                         <div><i class="bi bi-clock text-mb me-1"></i><strong>Bắt đầu:</strong> {{
-                            b.gio_bat_dau.replace('T', ' ') }}</div>
+                            b.start_time.strftime('%Y-%m-%d %H:%M') }}</div>
                         <div><i class="bi bi-clock-history text-mb me-1"></i><strong>Kết thúc:</strong> {{
-                            b.gio_ket_thuc.replace('T', ' ') }} ({{ b.so_gio_hat }} giờ)</div>
+                            b.end_time.strftime('%Y-%m-%d %H:%M') }} ({{ hours }} giờ)</div>
+                        {% if deposit %}
                         <div class="mt-1 text-muted">
-                            Cọc đã đóng: <strong class="text-dark">{{ "{:,.0f}".format(b.giao_dich_coc.so_tien_coc) }}
-                                VNĐ</strong>
-                            (<code>{{ b.giao_dich_coc.ma_giao_dich }}</code>)
+                            Cọc đã đóng: <strong class="text-dark">{{ "{:,.0f}".format(deposit.amount) }} VNĐ</strong>
+                            (<code>{{ deposit.transaction_code }}</code>)
                         </div>
+                        {% endif %}
                     </div>
                 </div>
 
                 <div class="col-md-4 text-md-end">
                     <div class="mb-2">
-                        {% if b.trang_thai == 'CHO_NHAN_PHONG' %}
+                        {% if b.status in [BookingStEnum.PENDING, BookingStEnum.CONFIRMED] %}
                         <span class="badge bg-primary px-3 py-2">Đã cọc - Chờ nhận phòng</span>
-                        {% elif b.trang_thai == 'DANG_HAT' %}
+                        {% elif b.status == BookingStEnum.CHECKED_IN %}
                         <span class="badge bg-success px-3 py-2">Đang sử dụng</span>
-                        {% elif b.trang_thai == 'HOAN_THANH' %}
+                        {% elif b.status == BookingStEnum.COMPLETED %}
                         <span class="badge bg-secondary px-3 py-2">Hoàn thành</span>
                         {% else %}
                         <span class="badge bg-danger px-3 py-2">Đã hủy</span>
                         {% endif %}
                     </div>
 
-                    {% if b.trang_thai == 'CHO_NHAN_PHONG' %}
+                    {% if b.status in [BookingStEnum.PENDING, BookingStEnum.CONFIRMED] %}
                     <div class="d-flex justify-content-md-end gap-2">
                         <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
                             data-bs-target="#extendModal"
-                            onclick="openExtendModal({{ b.id }}, '{{ b.phong.ma_phong }}', '{{ b.gio_ket_thuc }}')">
+                            onclick="openExtendModal({{ b.id }}, '{{ b.room.room_number }}', '{{ b.end_time.strftime('%Y-%m-%dT%H:%M') }}')">
                             <i class="bi bi-hourglass-split me-1"></i>Gia hạn giờ
                         </button>
                         <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal"
                             data-bs-target="#cancelModal"
-                            onclick="openCancelModal({{ b.id }}, '{{ b.phong.ma_phong }}')">
+                            onclick="openCancelModal({{ b.id }}, '{{ b.room.room_number }}')">
                             <i class="bi bi-x-circle me-1"></i>Hủy đặt
                         </button>
                     </div>
@@ -89,9 +93,8 @@
             </div>
             <div class="modal-body">
                 <p class="small text-muted mb-2">Giờ kết thúc hiện tại: <strong id="extendCurrentEnd"></strong></p>
-                <label for="gio_ket_thuc_moi" class="form-label fw-semibold">Chọn giờ kết thúc mới</label>
-                <input type="datetime-local" class="form-control" id="gio_ket_thuc_moi" name="gio_ket_thuc_moi"
-                    required>
+                <label for="new_end_time" class="form-label fw-semibold">Chọn giờ kết thúc mới</label>
+                <input type="datetime-local" class="form-control" id="new_end_time" name="new_end_time" required>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
@@ -115,7 +118,7 @@
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">Giữ lại</button>
                 <button type="submit" class="btn btn-danger fw-semibold">Xác nhận hủy</button>
             </div>
-        </form>`
+        </form>
     </div>
 </div>
 {% else %}

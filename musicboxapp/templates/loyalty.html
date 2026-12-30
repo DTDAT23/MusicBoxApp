@@ -9,8 +9,8 @@
             <div class="d-flex align-items-center gap-3 mb-3">
                 <img src="{{ current_user.avatar }}" width="68" height="68" class="rounded-circle" alt="Avatar">
                 <div>
-                    <h4 class="fw-bold mb-0">{{ current_user.ho_ten }}</h4>
-                    <span class="text-muted small">@{{ current_user.ten_dang_nhap }}</span>
+                    <h4 class="fw-bold mb-0">{{ current_user.full_name }}</h4>
+                    <span class="text-muted small">@{{ current_user.username }}</span>
                 </div>
             </div>
             <hr>
@@ -20,59 +20,62 @@
             </div>
             <div class="mb-2">
                 <div class="small text-muted">Số điện thoại</div>
-                <div class="fw-semibold">{{ current_user.so_dien_thoai }}</div>
+                <div class="fw-semibold">{{ current_user.phone }}</div>
             </div>
             <div>
                 <div class="small text-muted">Vai trò</div>
-                <span class="badge bg-secondary">{{ current_user.role }}</span>
+                <span class="badge bg-secondary">{{ current_user.user_role.name }}</span>
             </div>
         </div>
     </div>
 
     <div class="col-lg-7">
-        {% set card = current_user.the_than_thiet %}
+        {% set card = current_user.membership_card %}
         {% if card %}
+        {% set is_vip = card.active and card.monthly_visit_count > 10 %}
         <div class="mb-loyalty-card p-4 shadow mb-3">
             <div class="d-flex justify-content-between align-items-start mb-4">
                 <div>
                     <div class="text-uppercase small opacity-75">Music Box Loyalty Card</div>
-                    <h3 class="fw-bold mb-0">{{ card.ma_the }}</h3>
+                    <h3 class="fw-bold mb-0">{{ card.card_number }}</h3>
                 </div>
-                <span class="badge bg-warning text-dark px-3 py-2">{{ card.trang_thai }}</span>
+                <span class="badge bg-warning text-dark px-3 py-2">
+                    {{ 'HOẠT ĐỘNG' if card.active else 'TẠM KHÓA' }}
+                </span>
             </div>
 
             <div class="row align-items-end mb-3">
                 <div class="col-7">
-                    <div class="small opacity-75">Số lượt hát trong tháng</div>
-                    <div class="display-6 fw-bold">{{ card.so_luot_trong_thang }} <span class="fs-6 fw-normal">lượt</span></div>
+                    <div class="small opacity-75">Số lượt hát trong tháng ({{ card.count_month }})</div>
+                    <div class="display-6 fw-bold">{{ card.monthly_visit_count }} <span class="fs-6 fw-normal">lượt</span></div>
                 </div>
                 <div class="col-5 text-end">
                     <div class="small opacity-75">Mức chiết khấu</div>
-                    <div class="fs-4 fw-bold">{{ (card.ti_le_giam * 100) | int }}%</div>
+                    <div class="fs-4 fw-bold">{{ card.discount_percent | int }}%</div>
                 </div>
             </div>
 
-            {% set pct = [100, (card.so_luot_trong_thang * 100 // 11)] | min %}
+            {% set pct = [100, (card.monthly_visit_count * 100 // 11)] | min %}
             <div class="progress bg-white bg-opacity-25" style="height: 10px;">
                 <div class="progress-bar bg-warning" role="progressbar" style="width: {{ pct }}%"></div>
             </div>
         </div>
 
-        {% if card.du_dieu_kien_giam %}
+        {% if is_vip %}
         <div class="alert alert-success shadow-sm mb-0">
             <i class="bi bi-award-fill me-1"></i>
-            <strong>Đang hưởng ưu đãi giảm 5% tổng hóa đơn!</strong>
-            Bạn đã đạt trên 10 lượt trong tháng này ({{ card.so_luot_trong_thang }} lượt). Hệ thống sẽ tự động khấu trừ 5% khi thu ngân lập hóa đơn tổng.
+            <strong>Đang hưởng ưu đãi giảm {{ card.discount_percent | int }}% tổng hóa đơn!</strong>
+            Bạn đã đạt trên 10 lượt trong tháng này ({{ card.monthly_visit_count }} lượt). Hệ thống sẽ tự động khấu trừ {{ card.discount_percent | int }}% khi thu ngân lập hóa đơn tổng.
         </div>
         {% else %}
         <div class="alert alert-info shadow-sm mb-0">
             <i class="bi bi-info-circle-fill me-1"></i>
-            Còn <strong>{{ 11 - card.so_luot_trong_thang }} lượt</strong> nữa trong tháng này để vượt mốc 10 lượt và mở khóa ưu đãi <strong>giảm 5% tổng hóa đơn</strong>!
+            Còn <strong>{{ 11 - card.monthly_visit_count }} lượt</strong> nữa trong tháng này để vượt mốc 10 lượt và mở khóa ưu đãi <strong>giảm {{ card.discount_percent | int }}% tổng hóa đơn</strong>!
         </div>
         {% endif %}
         {% else %}
         <div class="card mb-card p-4">
-            <p class="mb-0 text-muted">Tài khoản quản trị không sử dụng Thẻ thân thiết khách hàng.</p>
+            <p class="mb-0 text-muted">Tài khoản này không sử dụng Thẻ thân thiết khách hàng.</p>
         </div>
         {% endif %}
     </div>

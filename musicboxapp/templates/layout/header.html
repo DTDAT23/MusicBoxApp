@@ -11,17 +11,17 @@
         <div class="collapse navbar-collapse" id="collapsibleNavbar">
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                 <li class="nav-item">
-                    <a class="nav-link {% if request.path == '/' and not request.args.get('loai_phong_id') %}active{% endif %}"
+                    <a class="nav-link {% if request.path == '/' and not request.args.get('room_type_id') %}active{% endif %}"
                         href="/">Khám phá phòng</a>
                 </li>
                 {% for rt in room_types | default([]) %}
                 <li class="nav-item">
-                    <a class="nav-link {% if request.args.get('loai_phong_id') == (rt.id ~ '') %}active{% endif %}"
-                        href="/?loai_phong_id={{ rt.id }}">{{ rt.ten_loai }}</a>
+                    <a class="nav-link {% if request.args.get('room_type_id') == (rt.id ~ '') %}active{% endif %}"
+                        href="/?room_type_id={{ rt.id }}">{{ rt.name }}</a>
                 </li>
                 {% endfor %}
 
-                {% if current_user is defined and current_user.is_authenticated %}
+                {% if current_user.is_authenticated %}
                 <li class="nav-item">
                     <a class="nav-link {% if request.path.startswith('/my-bookings') %}active{% endif %}"
                         href="/my-bookings">
@@ -33,7 +33,7 @@
                         <i class="bi bi-stars text-warning me-1"></i>Thẻ thân thiết
                     </a>
                 </li>
-                {% if current_user.role in ['ADMIN', 'CASHIER'] %}
+                {% if current_user.user_role in [UserRoleEnum.ADMIN, UserRoleEnum.CASHIER] %}
                 <li class="nav-item">
                     <a class="nav-link text-warning fw-semibold" href="/admin">
                         <i class="bi bi-speedometer2 me-1"></i>Quản trị
@@ -44,10 +44,10 @@
             </ul>
 
             <div class="d-flex align-items-center gap-2">
-                {% if current_user is defined and current_user.is_authenticated %}
+                {% if current_user.is_authenticated %}
                 <a href="/loyalty" class="btn btn-outline-light btn-sm d-flex align-items-center gap-2">
                     <img src="{{ current_user.avatar }}" width="24" height="24" class="rounded-circle" alt="Avatar">
-                    <span>{{ current_user.ho_ten or current_user.username }}</span>
+                    <span>{{ current_user.full_name or current_user.username }}</span>
                 </a>
                 <a href="/logout" class="btn btn-danger btn-sm">Đăng xuất</a>
                 {% else %}
