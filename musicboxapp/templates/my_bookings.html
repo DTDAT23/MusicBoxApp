@@ -17,8 +17,6 @@
 {% if bookings %}
 <div class="row g-3">
     {% for b in bookings %}
-    {% set hours = ((b.end_time - b.start_time).total_seconds() / 3600) | round(2) %}
-    {% set deposit = b.deposit_transactions[0] if b.deposit_transactions else None %}
     <div class="col-12">
         <div class="card mb-card p-3 p-md-4">
             <div class="row align-items-center g-3">
@@ -37,14 +35,14 @@
 
                 <div class="col-md-4">
                     <div class="small">
-                        <div><i class="bi bi-clock text-mb me-1"></i><strong>Bắt đầu:</strong> {{
-                            b.start_time.strftime('%Y-%m-%d %H:%M') }}</div>
-                        <div><i class="bi bi-clock-history text-mb me-1"></i><strong>Kết thúc:</strong> {{
-                            b.end_time.strftime('%Y-%m-%d %H:%M') }} ({{ hours }} giờ)</div>
-                        {% if deposit %}
+                        <div><i class="bi bi-clock text-mb me-1"></i><strong>Bắt đầu:</strong> {{ b.start_display }}
+                        </div>
+                        <div><i class="bi bi-clock-history text-mb me-1"></i><strong>Kết thúc:</strong> {{ b.end_display
+                            }} ({{ b.duration_hours }} giờ)</div>
+                        {% if b.deposit %}
                         <div class="mt-1 text-muted">
-                            Cọc đã đóng: <strong class="text-dark">{{ "{:,.0f}".format(deposit.amount) }} VNĐ</strong>
-                            (<code>{{ deposit.transaction_code }}</code>)
+                            Cọc đã đóng: <strong class="text-dark">{{ b.deposit_formatted }} VNĐ</strong>
+                            (<code>{{ b.deposit.transaction_code }}</code>)
                         </div>
                         {% endif %}
                     </div>
@@ -52,22 +50,14 @@
 
                 <div class="col-md-4 text-md-end">
                     <div class="mb-2">
-                        {% if b.status in [BookingStEnum.PENDING, BookingStEnum.CONFIRMED] %}
-                        <span class="badge bg-primary px-3 py-2">Đã cọc - Chờ nhận phòng</span>
-                        {% elif b.status == BookingStEnum.CHECKED_IN %}
-                        <span class="badge bg-success px-3 py-2">Đang sử dụng</span>
-                        {% elif b.status == BookingStEnum.COMPLETED %}
-                        <span class="badge bg-secondary px-3 py-2">Hoàn thành</span>
-                        {% else %}
-                        <span class="badge bg-danger px-3 py-2">Đã hủy</span>
-                        {% endif %}
+                        <span class="badge bg-{{ b.status_badge[1] }} px-3 py-2">{{ b.status_badge[0] }}</span>
                     </div>
 
-                    {% if b.status in [BookingStEnum.PENDING, BookingStEnum.CONFIRMED] %}
+                    {% if b.can_modify %}
                     <div class="d-flex justify-content-md-end gap-2">
                         <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal"
                             data-bs-target="#extendModal"
-                            onclick="openExtendModal({{ b.id }}, '{{ b.room.room_number }}', '{{ b.end_time.strftime('%Y-%m-%dT%H:%M') }}')">
+                            onclick="openExtendModal({{ b.id }}, '{{ b.room.room_number }}', '{{ b.end_iso }}')">
                             <i class="bi bi-hourglass-split me-1"></i>Gia hạn giờ
                         </button>
                         <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal"

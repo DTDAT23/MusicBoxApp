@@ -3,9 +3,6 @@
 {% block title %}Đặt phòng {{ room.room_number }}{% endblock %}
 
 {% block content %}
-{% set card = current_user.membership_card %}
-{% set is_vip = card and card.active and card.monthly_visit_count > 10 %}
-
 <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb">
         <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Trang chủ</a></li>
@@ -15,7 +12,7 @@
 
 <form method="post" action="/booking/{{ room.id }}" id="bookingForm"
     data-hourly-rate="{{ room.room_type.hourly_price }}"
-    data-vip-discount="{{ (card.discount_percent / 100) if is_vip else 0 }}">
+    data-vip-discount="{{ loyalty.discount_rate if loyalty else 0 }}">
     <div class="row g-4">
         <div class="col-lg-7">
             <div class="card mb-card p-4">
@@ -26,7 +23,7 @@
                         <span class="badge bg-dark mb-1">{{ room.room_type.name }}</span>
                         <h4 class="fw-bold mb-0">Phòng {{ room.room_number }}</h4>
                         <div class="small text-muted">
-                            Đơn giá: <strong class="text-mb">{{ "{:,.0f}".format(room.room_type.hourly_price) }} VNĐ/giờ</strong>
+                            Đơn giá: <strong class="text-mb">{{ room.price_formatted }} VNĐ/giờ</strong>
                             &bull; Tối đa {{ room.room_type.capacity }} khách
                         </div>
                     </div>
@@ -88,16 +85,16 @@
                     <strong id="calcRoomTotal">0 VNĐ</strong>
                 </div>
 
-                {% if is_vip %}
+                {% if loyalty and loyalty.is_vip %}
                 <div class="alert alert-success py-2 px-3 small mb-2">
                     <i class="bi bi-stars me-1"></i>
-                    <strong>Thẻ VIP ({{ card.monthly_visit_count }} lượt/tháng):</strong>
-                    Bạn được giảm <strong>{{ card.discount_percent | int }}%</strong> trên tổng hóa đơn khi thanh toán tại quầy (ước tính giảm <span id="calcVipSave">0</span> VNĐ tiền phòng).
+                    <strong>Thẻ VIP ({{ loyalty.visit_count }} lượt/tháng):</strong>
+                    Bạn được giảm <strong>{{ loyalty.discount_percent }}%</strong> trên tổng hóa đơn khi thanh toán tại quầy (ước tính giảm <span id="calcVipSave">0</span> VNĐ tiền phòng).
                 </div>
-                {% elif card %}
+                {% elif loyalty %}
                 <div class="alert alert-light border py-2 px-3 small mb-2">
                     <i class="bi bi-info-circle me-1"></i>
-                    Thẻ của bạn có <strong>{{ card.monthly_visit_count }}/10</strong> lượt trong tháng. Vượt 10 lượt sẽ được giảm {{ card.discount_percent | int }}% tổng hóa đơn.
+                    Thẻ của bạn có <strong>{{ loyalty.visit_count }}/{{ loyalty.vip_threshold }}</strong> lượt trong tháng. Vượt {{ loyalty.vip_threshold }} lượt sẽ được giảm {{ loyalty.discount_percent }}% tổng hóa đơn.
                 </div>
                 {% endif %}
 
@@ -111,7 +108,7 @@
                 </div>
 
                 <div class="bg-light rounded p-3 text-center mb-3">
-                    <i class="bi bi-qr-code fs-1 text-dark"></i>
+                        <img src="{{ url_for('static', filename='vietqr.png') }}" alt="VietQR" class="ms-auto" style="height: 200px;">
                     <div class="small text-muted mt-1">Nội dung CK: <code>COC {{ room.room_number }} {{ current_user.username }}</code></div>
                 </div>
 
