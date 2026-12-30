@@ -6,6 +6,8 @@ from flask_login import current_user, login_required, login_user, logout_user
 
 from musicboxapp import app, dao, db, login, utils
 from musicboxapp.models import BookingStEnum, UserRoleEnum
+from vnqr import build_vietqr, render_qr, verify_crc
+
 
 
 @login.user_loader
@@ -147,6 +149,16 @@ def register_view():
 
     return render_template("register.html")
 
+qr = build_vietqr(
+    bank="Sacombank",                      
+    account="060309046873",
+    amount=150000,               
+    content="Thanh toan tien coc",
+    
+)
+print(verify_crc(qr))
+
+render_qr(qr, "compact").save("vietqr.png")
 
 @app.route("/booking/<int:room_id>", methods=["GET", "POST"])
 @login_required
@@ -179,25 +191,17 @@ def booking_view(room_id):
             flash(f"Số người ({guest_count}) vượt quá sức chứa tối đa ({max_capacity} người)!", "danger")
         elif not dao.is_room_available(room, start_dt, end_dt):
             flash("Phòng đã có lịch đặt trùng hoặc đang bảo trì trong khung giờ này!", "danger")
+        elif verify_crc(qr) == False:
+            flash("QR Code không hợp lệ!", "danger")
         else:
             room_total = round(duration_hours * room.room_type.hourly_price)
             deposit_amount = round(room_total * 0.3)
             note = f"Số khách: {guest_count}" + (f" | {extra_note}" if extra_note else "")
 
             try:
-                dao.create_booking(
-                    customer_id=current_user.id,
-                    room=room,
-                    start_dt=start_dt,
-                    end_dt=end_dt,
-                    deposit_amount=deposit_amount,
-                    payment_method=payment_method,
-                    note=note,
-                )
-                flash(
-                    f"Đặt phòng {room.room_number} và thanh toán cọc {deposit_amount:,.0f} VNĐ thành công!",
-                    "success",
-                )
+                dao.create_booking(customer_id=current_user.id,room=room,start_dt=start_dt,end_dt=end_dt,
+                                   deposit_amount=deposit_amount, payment_method=payment_method,note=note,)
+                flash(f"Đặt phòng {room.room_number} và thanh toán cọc {deposit_amount:,.0f} VNĐ thành công!","success",)
                 return redirect("/my-bookings")
             except Exception:
                 db.session.rollback()
@@ -234,12 +238,7 @@ def extend_booking_process(booking_id):
         flash("Không thể gia hạn phiếu đặt phòng này!", "danger")
     elif not new_end_dt or new_end_dt <= booking.end_time:
         flash("Giờ kết thúc mới phải lớn hơn giờ kết thúc hiện tại!", "danger")
-    elif not dao.is_room_available(
-        booking.room,
-        booking.start_time,
-        new_end_dt,
-        exclude_booking_id=booking.id,
-    ):
+    elif not dao.is_room_available(booking.room,booking.start_time,new_end_dt,exclude_booking_id=booking.id,):
         flash("Khung giờ gia hạn bị trùng với phiếu đặt khác của phòng này!", "danger")
     else:
         dao.extend_booking(booking, new_end_dt)

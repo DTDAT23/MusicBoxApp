@@ -50,75 +50,22 @@ class RoomView(AdminView):
     column_searchable_list = ("room_number",)
     can_export = True
     edit_modal = True
-    column_editable_list = ("details", "status")
+    column_editable_list = ('details', 'status')
 
-
-class MembershipCardView(AdminView):
-    column_list = (
-        "id",
-        "card_number",
-        "customer",
-        "monthly_visit_count",
-        "count_month",
-        "discount_percent",
-        "active",
-        "vip_status",
-    )
-    column_labels = {
-        "id": "ID",
-        "card_number": "Mã thẻ",
-        "customer": "Khách hàng",
-        "monthly_visit_count": "Số lượt trong tháng",
-        "count_month": "Tháng tính lượt",
-        "discount_percent": "Giảm giá (%)",
-        "active": "Kích hoạt",
-        "vip_status": "Hạng ưu đãi",
-    }
-    column_searchable_list = (
-        "card_number",
-        "customer.full_name",
-        "customer.username",
-        "customer.phone",
-    )
-    column_filters = ("active", "count_month", "monthly_visit_count")
-    column_editable_list = ("monthly_visit_count", "active")
-    form_extra_fields = {
-        "discount_percent": FloatField("Giảm giá (%)", default=5),
-    }
-    column_formatters = {
-        "vip_status": lambda view, context, model, name: (
-            "VIP - Giảm 5%" if utils.is_card_vip(model) else "Thẻ thường"
-        )
-    }
+class UserView(AdminView):
+    column_list = ('id', 'full_name', 'username', 'email', 'phone', 'user_role', 'membership_card')
+    column_searchable_list = ('full_name', 'username', 'email', 'phone')
     can_export = True
-    create_modal = True
     edit_modal = True
-
-
-class CardHistoryView(AuthenticatedBaseView):
-    @expose("/")
-    def index(self):
-        history = utils.build_card_history_report(
-            kw=request.args.get("kw"),
-            month=request.args.get("month"),
-        )
-        return self.render("admin/card_history.html", history=history)
-
-
+    column_editable_list = ('full_name', 'email', 'phone', 'user_role','membership_card')
+    
 class LogoutView(AuthenticatedBaseView):
     @expose("/")
     def index(self):
         logout_user()
-        return redirect("/login")
-
-
-admin.add_view(RoomView(Room, db.session, name="Quản lý phòng"))
-admin.add_view(MembershipCardView(MembershipCard, db.session, name="Thẻ thân thiết"))
-admin.add_view(
-    CardHistoryView(
-        name="Lịch sử dùng thẻ",
-        endpoint="card-history",
-        url="card-history",
-    )
-)
-admin.add_view(LogoutView(name="Đăng xuất", endpoint="logout_admin"))
+        return redirect('/login')
+    
+admin.add_view(RoomView(Room, db.session, name='Quản lý phòng'))
+admin.add_view(UserView(User, db.session, name='Quản lý người dùng'))
+admin.add_view(LogoutView(name='Đăng xuất', endpoint='logout'))
+print("ADMIN LOADED:", app.blueprints.keys())

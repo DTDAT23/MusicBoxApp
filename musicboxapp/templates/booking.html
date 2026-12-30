@@ -108,7 +108,7 @@
                 </div>
 
                 <div class="bg-light rounded p-3 text-center mb-3">
-                    <i class="bi bi-qr-code fs-1 text-dark"></i>
+                        <img src="{{ url_for('static', filename='vietqr.png') }}" alt="VietQR" class="ms-auto" style="height: 200px;">
                     <div class="small text-muted mt-1">Nội dung CK: <code>COC {{ room.room_number }} {{ current_user.username }}</code></div>
                 </div>
 
