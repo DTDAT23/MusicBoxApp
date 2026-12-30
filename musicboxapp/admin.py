@@ -39,6 +39,13 @@ class RoomView(AdminView):
     can_export = True
     edit_modal = True
     column_editable_list = ('details', 'status')
+
+class UserView(AdminView):
+    column_list = ('id', 'full_name', 'username', 'email', 'phone', 'user_role', 'membership_card')
+    column_searchable_list = ('full_name', 'username', 'email', 'phone')
+    can_export = True
+    edit_modal = True
+    column_editable_list = ('full_name', 'email', 'phone', 'user_role','membership_card')
     
 class LogoutView(AuthenticatedBaseView):
     @expose('/')
@@ -47,4 +54,6 @@ class LogoutView(AuthenticatedBaseView):
         return redirect('/login')
     
 admin.add_view(RoomView(Room, db.session, name='Quản lý phòng'))
+admin.add_view(UserView(User, db.session, name='Quản lý người dùng'))
+admin.add_view(LogoutView(name='Đăng xuất', endpoint='logout'))
 print("ADMIN LOADED:", app.blueprints.keys())
