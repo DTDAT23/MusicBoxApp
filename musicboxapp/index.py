@@ -4,36 +4,8 @@ from datetime import datetime, timedelta
 from flask import flash, redirect, render_template, request
 from flask_login import current_user, login_required, login_user, logout_user
 
-from musicboxapp import app, dao, db, login
-from musicboxapp.models import BookingStEnum, RoomStEnum, UserRoleEnum
-
-
-def parse_dt(value):
-    if not value:
-        return None
-    try:
-        return datetime.strptime(value, "%Y-%m-%dT%H:%M")
-    except ValueError:
-        return None
-
-
-def safe_int(value, default=None):
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return default
-
-
-def resolve_room_badge(room, can_book, has_valid_time_filter):
-    if room.status == RoomStEnum.MAINTENANCE:
-        return ("Đang bảo trì", "secondary")
-    if not can_book and has_valid_time_filter:
-        return ("Trùng lịch đặt", "danger")
-    if not has_valid_time_filter and room.status == RoomStEnum.IN_USE:
-        return ("Đang có khách hát", "warning text-dark")
-    if not has_valid_time_filter and room.status == RoomStEnum.RESERVED:
-        return ("Đã đặt trước", "info text-dark")
-    return ("Phòng trống", "success")
+from musicboxapp import app, dao, db, login, utils
+from musicboxapp.models import BookingStEnum, UserRoleEnum
 
 
 @login.user_loader
@@ -49,10 +21,14 @@ def handle_unauthorized():
 
 @app.context_processor
 def common_responses():
+    is_staff = (
+        current_user.is_authenticated
+        and current_user.user_role in (UserRoleEnum.ADMIN, UserRoleEnum.CASHIER)
+    )
     return {
         "room_types": dao.load_room_types(),
-        "UserRoleEnum": UserRoleEnum,
-        "BookingStEnum": BookingStEnum,
+        "selected_room_type_id": request.args.get("room_type_id", type=int),
+        "is_staff": is_staff,
     }
 
 
@@ -63,11 +39,11 @@ def index():
     capacity_raw = (request.args.get("capacity") or "").strip()
     start_str = (request.args.get("start_time") or "").strip()
     end_str = (request.args.get("end_time") or "").strip()
-    page = max(1, safe_int(request.args.get("page"), 1))
+    page = max(1, utils.safe_int(request.args.get("page"), 1))
 
-    room_type_id = safe_int(room_type_raw)
-    capacity = safe_int(capacity_raw)
-    start_dt, end_dt = parse_dt(start_str), parse_dt(end_str)
+    room_type_id = utils.safe_int(room_type_raw)
+    capacity = utils.safe_int(capacity_raw)
+    start_dt, end_dt = utils.parse_dt(start_str), utils.parse_dt(end_str)
     has_valid_time_filter = bool(start_dt and end_dt and end_dt > start_dt)
 
     if start_str and end_str and not has_valid_time_filter:
@@ -81,14 +57,16 @@ def index():
             room.can_book = dao.is_room_available(room, start_dt, end_dt)
         else:
             room.can_book = dao.is_room_available(room)
-        room.status_badge = resolve_room_badge(room, room.can_book, has_valid_time_filter)
+        room.status_badge = utils.resolve_room_badge(room, room.can_book, has_valid_time_filter)
+        room.price_formatted = f"{room.room_type.hourly_price:,.0f}"
 
     page_size = app.config.get("PAGE_SIZE", 6)
     total_pages = max(1, math.ceil(total_rooms / page_size))
 
     filters = {
         "kw": kw,
-        "room_type_id": room_type_raw,
+        "room_type_id": room_type_id,
+        "room_type_raw": room_type_raw,
         "capacity": capacity_raw,
         "start_time": start_str,
         "end_time": end_str,
@@ -183,11 +161,11 @@ def booking_view(room_id):
     if request.method == "POST":
         start_str = (request.form.get("start_time") or "").strip()
         end_str = (request.form.get("end_time") or "").strip()
-        guest_count = safe_int(request.form.get("guest_count"), 0)
+        guest_count = utils.safe_int(request.form.get("guest_count"), 0)
         payment_method = (request.form.get("payment_method") or "QR_BANK").strip()
         extra_note = (request.form.get("note") or "").strip()
 
-        start_dt, end_dt = parse_dt(start_str), parse_dt(end_str)
+        start_dt, end_dt = utils.parse_dt(start_str), utils.parse_dt(end_str)
         duration_hours = ((end_dt - start_dt).total_seconds() / 3600.0) if (start_dt and end_dt) else 0
 
         if not start_dt or not end_dt or duration_hours < 0.5:
@@ -220,19 +198,21 @@ def booking_view(room_id):
                 db.session.rollback()
                 flash("Có lỗi xảy ra khi lưu phiếu đặt phòng!", "danger")
 
+    room.price_formatted = f"{room.room_type.hourly_price:,.0f}"
+    loyalty = utils.get_loyalty_info(current_user)
     base_dt = (datetime.now() + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
     defaults = {
         "start_time": request.args.get("start_time") or base_dt.strftime("%Y-%m-%dT%H:%M"),
         "end_time": request.args.get("end_time") or (base_dt + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
         "guest_count": request.args.get("capacity") or min(2, max_capacity),
     }
-    return render_template("booking.html", room=room, defaults=defaults)
+    return render_template("booking.html", room=room, defaults=defaults, loyalty=loyalty)
 
 
 @app.route("/my-bookings")
 @login_required
 def my_bookings_view():
-    bookings = dao.get_bookings_by_customer(current_user.id)
+    bookings = [utils.prepare_booking_item(b) for b in dao.get_bookings_by_customer(current_user.id)]
     return render_template("my_bookings.html", bookings=bookings)
 
 
@@ -241,7 +221,7 @@ def my_bookings_view():
 def extend_booking_process(booking_id):
     booking = dao.get_customer_booking(booking_id, current_user.id)
     new_end_str = (request.form.get("new_end_time") or "").strip()
-    new_end_dt = parse_dt(new_end_str)
+    new_end_dt = utils.parse_dt(new_end_str)
 
     if not booking or booking.status not in (BookingStEnum.PENDING, BookingStEnum.CONFIRMED):
         flash("Không thể gia hạn phiếu đặt phòng này!", "danger")
@@ -281,7 +261,8 @@ def cancel_booking_process(booking_id):
 @app.route("/loyalty")
 @login_required
 def loyalty_view():
-    return render_template("loyalty.html")
+    loyalty = utils.get_loyalty_info(current_user)
+    return render_template("loyalty.html", loyalty=loyalty)
 
 
 @app.route("/admin")
