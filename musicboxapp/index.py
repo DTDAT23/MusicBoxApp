@@ -157,6 +157,7 @@ def booking_view(room_id):
         return redirect("/")
 
     max_capacity = room.room_type.capacity
+    now_dt = datetime.now().replace(second=0, microsecond=0)
 
     if request.method == "POST":
         start_str = (request.form.get("start_time") or "").strip()
@@ -168,7 +169,11 @@ def booking_view(room_id):
         start_dt, end_dt = utils.parse_dt(start_str), utils.parse_dt(end_str)
         duration_hours = ((end_dt - start_dt).total_seconds() / 3600.0) if (start_dt and end_dt) else 0
 
-        if not start_dt or not end_dt or duration_hours < 0.5:
+        if not start_dt or not end_dt:
+            flash("Vui lòng chọn đầy đủ giờ bắt đầu và giờ kết thúc hợp lệ!", "danger")
+        elif start_dt < now_dt:
+            flash("Thời gian bắt đầu không được nhỏ hơn thời điểm hiện tại!", "danger")
+        elif duration_hours < 0.5:
             flash("Thời lượng đặt phòng phải hợp lệ và tối thiểu 30 phút!", "danger")
         elif guest_count < 1 or guest_count > max_capacity:
             flash(f"Số người ({guest_count}) vượt quá sức chứa tối đa ({max_capacity} người)!", "danger")
@@ -200,11 +205,13 @@ def booking_view(room_id):
 
     room.price_formatted = f"{room.room_type.hourly_price:,.0f}"
     loyalty = utils.get_loyalty_info(current_user)
-    base_dt = (datetime.now() + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+    base_dt = (now_dt + timedelta(hours=1)).replace(minute=0)
     defaults = {
-        "start_time": request.args.get("start_time") or base_dt.strftime("%Y-%m-%dT%H:%M"),
-        "end_time": request.args.get("end_time") or (base_dt + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
-        "guest_count": request.args.get("capacity") or min(2, max_capacity),
+        "min_time": now_dt.strftime("%Y-%m-%dT%H:%M"),
+        "start_time": request.form.get("start_time") or request.args.get("start_time") or base_dt.strftime("%Y-%m-%dT%H:%M"),
+        "end_time": request.form.get("end_time") or request.args.get("end_time") or (base_dt + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
+        "guest_count": request.form.get("guest_count") or request.args.get("capacity") or min(2, max_capacity),
+        "note": request.form.get("note") or "",
     }
     return render_template("booking.html", room=room, defaults=defaults, loyalty=loyalty)
 
