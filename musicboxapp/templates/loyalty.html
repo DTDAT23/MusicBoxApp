@@ -64,13 +64,13 @@
         <div class="alert alert-success shadow-sm mb-0">
             <i class="bi bi-award-fill me-1"></i>
             <strong>Đang hưởng ưu đãi giảm {{ loyalty.discount_percent }}% tổng hóa đơn!</strong>
-            Bạn đã đạt trên {{ loyalty.vip_threshold }} lượt trong tháng này ({{ loyalty.visit_count }} lượt). Hệ thống
+            Bạn đã đạt từ {{ loyalty.vip_threshold }} lượt trong tháng này ({{ loyalty.visit_count }} lượt). Hệ thống
             sẽ tự động khấu trừ {{ loyalty.discount_percent }}% khi thu ngân lập hóa đơn tổng.
         </div>
         {% else %}
         <div class="alert alert-info shadow-sm mb-0">
             <i class="bi bi-info-circle-fill me-1"></i>
-            Còn <strong>{{ loyalty.remaining_visits }} lượt</strong> nữa trong tháng này để vượt mốc {{
+            Còn <strong>{{ loyalty.remaining_visits }} lượt</strong> nữa trong tháng này để đạt mốc {{
             loyalty.vip_threshold }} lượt và mở khóa ưu đãi <strong>giảm {{ loyalty.discount_percent }}% tổng hóa
                 đơn</strong>!
         </div>

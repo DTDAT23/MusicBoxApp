@@ -2,18 +2,199 @@
 
 {% block body %}
 {% if current_user.is_authenticated %}
-<div class="row">
-  <div class="col-lg-12">
-    <h4 class="text-success">Chào Administrator {{ current_user.full_name }}!</h4>
-  </div>
-</div>
-{% else %}
-  <p>Bạn cần đăng nhập để truy cập trang admin.</p>
-{% endif %}
+<div class="container-fluid py-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <div>
+            <h4 class="text-success mb-1">Chào Administrator {{ current_user.full_name }}!</h4>
+            <h5 class="font-weight-bold mb-0">Báo cáo doanh thu theo phòng ({{ report.period_label }})</h5>
+        </div>
+        <form method="get" action="/admin/" class="form-inline mt-2 mt-md-0">
+            <label for="reportDate" class="mr-2 font-weight-bold">Chọn ngày:</label>
+            <input type="date" id="reportDate" name="date" value="{{ report.selected_date }}" class="form-control mr-2">
+            <select name="period" class="form-control mr-2">
+                <option value="day" {% if report.period == 'day' %}selected{% endif %}>Theo ngày</option>
+                <option value="week" {% if report.period == 'week' %}selected{% endif %}>Theo tuần</option>
+            </select>
+            <button type="submit" class="btn btn-primary mr-2">Xem báo cáo</button>
+            <a href="/admin/" class="btn btn-outline-secondary">Hôm nay</a>
+        </form>
+    </div>
 
+    <div class="row mb-4">
+        <div class="col-md-4 mb-2">
+            <div class="card border-primary h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Tổng doanh thu thực thu</div>
+                    <h3 class="text-primary font-weight-bold mb-0">{{ report.summary.total_revenue }} VNĐ</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-2">
+            <div class="card border-success h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Tổng lượt sử dụng phòng</div>
+                    <h3 class="text-success font-weight-bold mb-0">{{ report.summary.total_visits }} lượt</h3>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 mb-2">
+            <div class="card border-warning h-100">
+                <div class="card-body">
+                    <div class="text-muted small text-uppercase">Tổng giảm giá khách thân thiết</div>
+                    <h3 class="text-danger font-weight-bold mb-0">{{ report.summary.total_discount_amount }} VNĐ</h3>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mb-4">
+        <div class="col-lg-6 mb-3">
+            <div class="card h-100">
+                <div class="card-header font-weight-bold">
+                    Biểu đồ doanh thu theo phòng ({{ report.period_label }})
+                </div>
+                <div class="card-body">
+                    <canvas id="roomRevenueChart" height="160"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6 mb-3">
+            <div class="card h-100">
+                <div class="card-header font-weight-bold">
+                    Xu hướng sử dụng &amp; doanh thu trong tuần ({{ report.week_label }})
+                </div>
+                <div class="card-body">
+                    <canvas id="usageTrendChart" height="160"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header font-weight-bold">
+            Bảng tổng hợp doanh thu từng phòng ({{ report.period_label }})
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-bordered table-striped table-hover mb-0">
+                    <thead class="thead-dark">
+                        <tr>
+                            <th>Phòng</th>
+                            <th>Loại phòng</th>
+                            <th class="text-center">Số lượt</th>
+                            <th class="text-right">Tiền phòng (VNĐ)</th>
+                            <th class="text-right">Tiền dịch vụ (VNĐ)</th>
+                            <th class="text-right">Giảm giá thẻ (VNĐ)</th>
+                            <th class="text-right">Tổng thực thu (VNĐ)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in report.rows %}
+                        <tr>
+                            <td class="font-weight-bold">{{ row.room_number }}</td>
+                            <td>{{ row.room_type_name }}</td>
+                            <td class="text-center">{{ row.visit_count }}</td>
+                            <td class="text-right">{{ row.room_amount }}</td>
+                            <td class="text-right">{{ row.food_amount }}</td>
+                            <td class="text-right text-danger">{{ row.discount_amount }}</td>
+                            <td class="text-right font-weight-bold text-primary">{{ row.total_amount }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="font-weight-bold bg-light">
+                            <td colspan="2">TỔNG CỘNG</td>
+                            <td class="text-center">{{ report.summary.total_visits }}</td>
+                            <td class="text-right">{{ report.summary.total_room_amount }}</td>
+                            <td class="text-right">{{ report.summary.total_food_amount }}</td>
+                            <td class="text-right text-danger">{{ report.summary.total_discount_amount }}</td>
+                            <td class="text-right text-primary">{{ report.summary.total_revenue }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
+    const roomCtx = document.getElementById("roomRevenueChart");
+    if (roomCtx) {
+        new Chart(roomCtx, {
+            type: "bar",
+            data: {
+                labels: {{ report.room_chart.labels | tojson }},
+                datasets: [{
+                    label: "Doanh thu (VNĐ)",
+                    data: {{ report.room_chart.revenues | tojson }},
+                    backgroundColor: "rgba(54, 162, 235, 0.7)",
+                    borderColor: "rgba(54, 162, 235, 1)",
+                    borderWidth: 1
+                }]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    y: {
+                        beginAtZero: true
+                    }
+                }
+            }
+        });
+    }
 
+    const trendCtx = document.getElementById("usageTrendChart");
+    if (trendCtx) {
+        new Chart(trendCtx, {
+            type: "line",
+            data: {
+                labels: {{ report.trend_chart.labels | tojson }},
+                datasets: [
+                    {
+                        label: "Số lượt sử dụng",
+                        data: {{ report.trend_chart.visits | tojson }},
+                        borderColor: "rgba(40, 167, 69, 1)",
+                        backgroundColor: "rgba(40, 167, 69, 0.2)",
+                        yAxisID: "yVisits",
+                        tension: 0.25,
+                        fill: true
+                    },
+                    {
+                        label: "Doanh thu ngày (VNĐ)",
+                        data: {{ report.trend_chart.revenues | tojson }},
+                        borderColor: "rgba(255, 159, 64, 1)",
+                        backgroundColor: "rgba(255, 159, 64, 0.15)",
+                        yAxisID: "yRevenue",
+                        tension: 0.25
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                scales: {
+                    yVisits: {
+                        type: "linear",
+                        position: "left",
+                        beginAtZero: true,
+                        ticks: {
+                            precision: 0
+                        }
+                    },
+                    yRevenue: {
+                        type: "linear",
+                        position: "right",
+                        beginAtZero: true,
+                        grid: {
+                            drawOnChartArea: false
+                        }
+                    }
+                }
+            }
+        });
+    }
 </script>
+{% else %}
+<p>Bạn cần đăng nhập để truy cập trang admin.</p>
+{% endif %}
 {% endblock %}
