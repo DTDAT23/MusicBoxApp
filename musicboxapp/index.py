@@ -1,7 +1,7 @@
 import math
 from datetime import datetime, timedelta
 
-from flask import flash, redirect, render_template, request
+from flask import flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from musicboxapp import app, dao, db, login, utils
@@ -27,11 +27,28 @@ def common_responses():
         current_user.is_authenticated
         and current_user.user_role in (UserRoleEnum.ADMIN, UserRoleEnum.CASHIER)
     )
+
+    can_order_on_tablet = False
+
+    if (
+        current_user.is_authenticated
+        and current_user.user_role == UserRoleEnum.CUSTOMER
+    ):
+        room_id = session.get("tablet_room_id")
+        if room_id:
+            can_order_on_tablet = (
+                dao.get_active_invoice_for_room(room_id) is not None
+            )
+
     return {
         "room_types": dao.load_room_types(),
         "selected_room_type_id": request.args.get("room_type_id", type=int),
         "is_staff": is_staff,
         "UserRoleEnum": UserRoleEnum,
+        "can_order_on_tablet": can_order_on_tablet,
+        "tablet_cart_summary": utils.count_tablet_cart(
+            session.get("tablet_cart")
+        ),
     }
 
 @app.route(
@@ -83,6 +100,211 @@ def cashier_bookings_view():
         "cashier/bookings.html",
         bookings=bookings,
     )
+
+@app.route("/tablet/setup", methods=["GET", "POST"])
+@login_required
+def tablet_setup_view():
+    if current_user.user_role != UserRoleEnum.ADMIN :
+        flash("Chỉ admin mới được ghép tablet với phòng.", "danger")
+        return redirect("/")
+
+    if request.method == "POST":
+        room_id = utils.safe_int(request.form.get("room_id"))
+        room = dao.get_room_by_id(room_id) if room_id else None
+
+        if room is None:
+            flash("Không tìm thấy phòng đã chọn.", "warning")
+            return redirect("/tablet/setup")
+
+        session["tablet_room_id"] = room.id
+        flash(f"Tablet đã được ghép với phòng {room.room_number}.", "success")
+        return redirect("/")
+
+    rooms = dao.load_all_rooms()
+    return render_template("tablet/setup.html", rooms=rooms)
+
+@app.route("/tablet/order")
+@login_required
+def tablet_order_view():
+    if current_user.user_role != UserRoleEnum.CUSTOMER:
+        flash("Chỉ khách hàng mới được đặt món trên tablet.", "warning")
+        return redirect("/")
+
+    room_id = session.get("tablet_room_id")
+    invoice = (
+        dao.get_active_invoice_for_room(room_id)
+        if room_id else None
+    )
+
+    if invoice is None:
+        flash("Phòng này hiện không có hóa đơn đang mở.", "warning")
+        return redirect("/")
+
+    categories = dao.load_active_menu_categories()
+
+    requested_category_id = utils.safe_int(
+        request.args.get("category_id"), 0
+    )
+    active_category_ids = {category.id for category in categories}
+
+    selected_category_id = (
+        requested_category_id
+        if requested_category_id in active_category_ids
+        else None
+    )
+
+    page_size = 8
+    page = max(1, utils.safe_int(request.args.get("page"), 1))
+
+    total_items = dao.count_active_menu_items(selected_category_id)
+    total_pages = max(1, math.ceil(total_items / page_size))
+    page = min(page, total_pages)
+
+    items = dao.load_active_menu_items(
+        category_id=selected_category_id,
+        page=page,
+        page_size=page_size,
+    )
+
+    return render_template(
+        "tablet/order.html",
+        invoice=invoice,
+        categories=categories,
+        items=items,
+        selected_category_id=selected_category_id,
+        page=page,
+        total_pages=total_pages,
+    )
+
+@app.route("/api/tablet/cart", methods=["POST"])
+def add_to_tablet_cart():
+    if not current_user.is_authenticated:
+        return {"error": "Vui lòng đăng nhập lại."}, 401
+
+    if current_user.user_role != UserRoleEnum.CUSTOMER:
+        return {"error": "Chỉ khách hàng mới được đặt món."}, 403
+
+    room_id = session.get("tablet_room_id")
+    invoice = dao.get_active_invoice_for_room(room_id) if room_id else None
+    if invoice is None:
+        return {"error": "Phòng này hiện không có hóa đơn đang mở."}, 403
+
+    data = request.get_json(silent=True) or {}
+    menu_item_id = utils.safe_int(data.get("id"), 0)
+    quantity = utils.safe_int(data.get("quantity"), 0)
+
+    if menu_item_id <= 0 or quantity <= 0:
+        return {"error": "Món hoặc số lượng không hợp lệ."}, 400
+
+    menu_item = dao.get_active_menu_item(menu_item_id)
+    if menu_item is None:
+        return {"error": "Món này hiện không còn được phục vụ."}, 404
+
+    cart = session.get("tablet_cart") or {}
+    key = str(menu_item.id)
+
+    if key in cart:
+        cart[key]["quantity"] += quantity
+    else:
+        cart[key] = {
+            "id": menu_item.id,
+            "name": menu_item.name,
+            "price": menu_item.price,
+            "quantity": quantity,
+        }
+
+    session["tablet_cart"] = cart
+    return utils.count_tablet_cart(cart)
+
+@app.route("/tablet/cart")
+@login_required
+def tablet_cart_view():
+    if current_user.user_role != UserRoleEnum.CUSTOMER:
+        flash("Chỉ khách hàng mới được xem giỏ món.", "warning")
+        return redirect("/")
+
+    room_id = session.get("tablet_room_id")
+    invoice = dao.get_active_invoice_for_room(room_id) if room_id else None
+
+    if invoice is None:
+        flash("Phòng này hiện không có hóa đơn đang mở.", "warning")
+        return redirect("/")
+
+    cart = session.get("tablet_cart") or {}
+
+    return render_template(
+        "tablet/cart.html",
+        cart=cart,
+        cart_summary=utils.count_tablet_cart(cart),
+        invoice=invoice,
+    )
+
+@app.route(
+    "/api/tablet/cart/<int:menu_item_id>",
+    methods=["PUT", "DELETE"],
+)
+def manage_tablet_cart_item(menu_item_id):
+    if not current_user.is_authenticated:
+        return {"error": "Vui lòng đăng nhập lại."}, 401
+
+    if current_user.user_role != UserRoleEnum.CUSTOMER:
+        return {"error": "Chỉ khách hàng mới được sửa giỏ món."}, 403
+
+    room_id = session.get("tablet_room_id")
+    invoice = dao.get_active_invoice_for_room(room_id) if room_id else None
+    if invoice is None:
+        return {"error": "Phòng này hiện không có hóa đơn đang mở."}, 403
+
+    cart = session.get("tablet_cart") or {}
+    key = str(menu_item_id)
+
+    if key not in cart:
+        return {"error": "Món không còn trong giỏ."}, 404
+
+    if request.method == "PUT":
+        data = request.get_json(silent=True) or {}
+        quantity = utils.safe_int(data.get("quantity"), 0)
+
+        if quantity <= 0:
+            return {"error": "Số lượng phải lớn hơn 0."}, 400
+
+        cart[key]["quantity"] = quantity
+    else:
+        del cart[key]
+
+    session["tablet_cart"] = cart
+    return utils.count_tablet_cart(cart)
+
+@app.route("/api/tablet/order/confirm", methods=["POST"])
+def confirm_tablet_order():
+    if not current_user.is_authenticated:
+        return {"status": 401, "error": "Vui lòng đăng nhập lại."}, 401
+
+    if current_user.user_role != UserRoleEnum.CUSTOMER:
+        return {"status": 403, "error": "Chỉ khách hàng mới được xác nhận món."}, 403
+
+    room_id = session.get("tablet_room_id")
+    invoice = dao.get_active_invoice_for_room(room_id) if room_id else None
+
+    if invoice is None:
+        return {"status": 403, "error": "Phòng này không có hóa đơn đang mở."}, 403
+
+    cart = session.get("tablet_cart") or {}
+    if not cart:
+        return {"status": 400, "error": "Giỏ món đang trống."}, 400
+
+    try:
+        dao.confirm_tablet_cart(invoice, cart)
+    except ValueError as ex:
+        db.session.rollback()
+        return {"status": 400, "error": str(ex)}, 400
+    except Exception:
+        db.session.rollback()
+        return {"status": 500, "error": "Chưa thể lưu món vào hóa đơn."}, 500
+
+    session.pop("tablet_cart", None)
+    flash("Đã gửi món vào hóa đơn phòng.", "success")
+    return {"status": 200}
 
 @app.route("/")
 def index():

@@ -16,7 +16,7 @@ from musicboxapp.models import (
     RoomStEnum,
     RoomType,
     User,
-    UserRoleEnum,
+    UserRoleEnum, MenuCategory, InvoiceItem, MenuItem,
 )
 
 
@@ -85,6 +85,8 @@ def add_user(full_name, username, password, email, phone, avatar_file=None):
     db.session.commit()
     return user
 
+def load_all_rooms():
+    return Room.query.order_by(Room.room_number.asc()).all()
 
 def load_room_types():
     return RoomType.query.order_by(RoomType.hourly_price.asc()).all()
@@ -244,6 +246,153 @@ def check_in_booking(booking_id, cashier_id):
     db.session.commit()
 
     return booking, invoice, None
+
+def get_active_menu_item(menu_item_id):
+    return (
+        MenuItem.query.join(MenuCategory)
+        .filter(
+            MenuItem.id == menu_item_id,
+            MenuItem.active.is_(True),
+            MenuCategory.active.is_(True),
+        )
+        .first()
+    )
+
+
+def add_menu_item_to_invoice(invoice, menu_item, quantity):
+    if invoice.status != PaymentStEnum.PENDING:
+        raise ValueError("Hóa đơn không còn mở.")
+
+    if quantity < 1:
+        raise ValueError("Số lượng phải lớn hơn 0.")
+
+    item = InvoiceItem.query.filter_by(
+        invoice_id=invoice.id,
+        menu_item_id=menu_item.id,
+    ).first()
+
+    if item:
+        item.quantity += quantity
+    else:
+        item = InvoiceItem(
+            invoice=invoice,
+            menu_item=menu_item,
+            quantity=quantity,
+            unit_price=menu_item.price,
+        )
+        db.session.add(item)
+
+    db.session.flush()
+
+    invoice.food_amount = sum(
+        line.quantity * line.unit_price for line in invoice.items
+    )
+    invoice.total_amount = max(
+        0,
+        invoice.room_amount + invoice.food_amount - invoice.discount_amount,
+    )
+
+    db.session.commit()
+
+def load_active_menu_categories():
+    return (
+        MenuCategory.query
+        .filter_by(active=True)
+        .order_by(MenuCategory.id.asc())
+        .all()
+    )
+
+def _active_menu_items_query(category_id=None):
+    query = (
+        MenuItem.query.join(MenuCategory)
+        .filter(
+            MenuItem.active.is_(True),
+            MenuCategory.active.is_(True),
+        )
+    )
+
+    if category_id:
+        query = query.filter(MenuItem.category_id == category_id)
+
+    return query
+
+
+def count_active_menu_items(category_id=None):
+    return _active_menu_items_query(category_id).count()
+
+
+def load_active_menu_items(category_id=None, page=1, page_size=8):
+    page = max(1, page)
+
+    return (
+        _active_menu_items_query(category_id)
+        .order_by(MenuItem.category_id.asc(), MenuItem.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+
+def confirm_tablet_cart(invoice, cart):
+    if invoice.status != PaymentStEnum.PENDING:
+        raise ValueError("Hóa đơn không còn mở.")
+
+    if not cart:
+        raise ValueError("Giỏ món đang trống.")
+
+    for cart_item in cart.values():
+        try:
+            menu_item_id = int(cart_item["id"])
+            quantity = int(cart_item["quantity"])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError("Dữ liệu giỏ món không hợp lệ.")
+
+        if quantity <= 0:
+            raise ValueError("Số lượng món phải lớn hơn 0.")
+
+        menu_item = get_active_menu_item(menu_item_id)
+        if menu_item is None:
+            raise ValueError("Có món không còn được phục vụ.")
+
+        db.session.add(
+            InvoiceItem(
+                invoice=invoice,
+                menu_item=menu_item,
+                quantity=quantity,
+                unit_price=menu_item.price,
+            )
+        )
+
+    db.session.flush()
+
+    food_amount = (
+        db.session.query(
+            func.coalesce(
+                func.sum(InvoiceItem.quantity * InvoiceItem.unit_price),
+                0,
+            )
+        )
+        .filter(InvoiceItem.invoice_id == invoice.id)
+        .scalar()
+    )
+
+    invoice.food_amount = float(food_amount or 0)
+    invoice.total_amount = max(
+        0,
+        invoice.room_amount + invoice.food_amount - invoice.discount_amount,
+    )
+
+    db.session.commit()
+
+def get_active_invoice_for_room(room_id):
+    return (
+        Invoice.query.join(Booking).join(Room)
+        .filter(
+            Room.id == room_id,
+            Room.status == RoomStEnum.IN_USE,
+            Booking.status == BookingStEnum.CHECKED_IN,
+            Invoice.status == PaymentStEnum.PENDING,
+        ).order_by(Invoice.created_at.desc()).first()
+    )
 
 def stats_revenue_by_room(start_dt, end_dt):
     return (

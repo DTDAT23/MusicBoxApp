@@ -74,3 +74,64 @@ main.mb-main {
     background-color: var(--mb-dark);
     color: #cfd3e6;
 }
+
+.tablet-category-bar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    padding: 0.75rem 0;
+    background: var(--mb-bg);
+}
+
+.tablet-category-bar .nav-link {
+    color: var(--mb-dark);
+    white-space: nowrap;
+    border-radius: 999px;
+    background: #fff;
+}
+
+.tablet-category-bar .nav-link.active {
+    color: #fff;
+    background: var(--mb-primary);
+}
+
+.tablet-menu-card {
+    overflow: hidden;
+}
+
+.tablet-menu-image,
+.tablet-menu-placeholder {
+    width: 100%;
+    height: 180px;
+}
+
+.tablet-menu-image {
+    object-fit: cover;
+}
+
+.tablet-menu-placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    color: #777;
+    background: #ececf3;
+    font-size: 0.9rem;
+}
+
+.tablet-menu-placeholder i {
+    font-size: 2rem;
+}
+
+.tablet-menu-description {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.pagination .page-item.active .page-link {
+    background: var(--mb-primary);
+    border-color: var(--mb-primary);
+}

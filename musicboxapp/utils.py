@@ -253,3 +253,17 @@ def build_card_history_report(kw=None, month=None):
             "total_discount": format_vnd(total_discount),
         },
     }
+
+def count_tablet_cart(cart):
+    total_quantity = 0
+    total_amount = 0
+
+    if cart:
+        for item in cart.values():
+            total_quantity += item["quantity"]
+            total_amount += item["quantity"] * item["price"]
+
+    return {
+        "total_quantity": total_quantity,
+        "total_amount": total_amount,
+    }
