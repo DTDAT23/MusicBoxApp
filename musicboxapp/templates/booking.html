@@ -34,12 +34,12 @@
                     <div class="col-md-6">
                         <label for="start_time" class="form-label fw-semibold">Giờ bắt đầu</label>
                         <input type="datetime-local" class="form-control" id="start_time" name="start_time"
-                            value="{{ defaults.start_time }}" required>
+                            min="{{ defaults.min_time }}" value="{{ defaults.start_time }}" required>
                     </div>
                     <div class="col-md-6">
                         <label for="end_time" class="form-label fw-semibold">Giờ kết thúc</label>
                         <input type="datetime-local" class="form-control" id="end_time" name="end_time"
-                            value="{{ defaults.end_time }}" required>
+                            min="{{ defaults.min_time }}" value="{{ defaults.end_time }}" required>
                     </div>
                 </div>
 
@@ -51,7 +51,7 @@
 
                 <div class="mb-3">
                     <label for="note" class="form-label fw-semibold">Ghi chú (tùy chọn)</label>
-                    <input type="text" class="form-control" id="note" name="note" placeholder="VD: Sinh nhật, chuẩn bị thêm micro...">
+                    <input type="text" class="form-control" id="note" name="note" value="{{ defaults.note }}" placeholder="VD: Sinh nhật, chuẩn bị thêm micro...">
                 </div>
 
                 <h5 class="fw-bold mt-3 mb-2"><i class="bi bi-qr-code-scan text-mb me-2"></i>Phương thức thanh toán cọc (30%)</h5>
@@ -94,7 +94,7 @@
                 {% elif loyalty %}
                 <div class="alert alert-light border py-2 px-3 small mb-2">
                     <i class="bi bi-info-circle me-1"></i>
-                    Thẻ của bạn có <strong>{{ loyalty.visit_count }}/{{ loyalty.vip_threshold }}</strong> lượt trong tháng. Vượt {{ loyalty.vip_threshold }} lượt sẽ được giảm {{ loyalty.discount_percent }}% tổng hóa đơn.
+                    Thẻ của bạn có <strong>{{ loyalty.visit_count }}/{{ loyalty.vip_threshold }}</strong> lượt trong tháng. Đạt từ {{ loyalty.vip_threshold }} lượt sẽ được giảm {{ loyalty.discount_percent }}% tổng hóa đơn.
                 </div>
                 {% endif %}
 
