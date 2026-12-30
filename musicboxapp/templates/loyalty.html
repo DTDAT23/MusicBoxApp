@@ -1,0 +1,85 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Hồ sơ & Thẻ thân thiết{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card mb-card p-4 h-100">
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <img src="{{ current_user.avatar }}" width="68" height="68" class="rounded-circle" alt="Avatar">
+                <div>
+                    <h4 class="fw-bold mb-0">{{ current_user.full_name }}</h4>
+                    <span class="text-muted small">@{{ current_user.username }}</span>
+                </div>
+            </div>
+            <hr>
+            <div class="mb-2">
+                <div class="small text-muted">Email</div>
+                <div class="fw-semibold">{{ current_user.email }}</div>
+            </div>
+            <div class="mb-2">
+                <div class="small text-muted">Số điện thoại</div>
+                <div class="fw-semibold">{{ current_user.phone }}</div>
+            </div>
+            <div>
+                <div class="small text-muted">Vai trò</div>
+                <span class="badge bg-secondary">{{ current_user.user_role.name }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        {% if loyalty %}
+        <div class="mb-loyalty-card p-4 shadow mb-3">
+            <div class="d-flex justify-content-between align-items-start mb-4">
+                <div>
+                    <div class="text-uppercase small opacity-75">Music Box Loyalty Card</div>
+                    <h3 class="fw-bold mb-0">{{ loyalty.card_number }}</h3>
+                </div>
+                <span class="badge bg-warning text-dark px-3 py-2">
+                    {{ loyalty.status_label }}
+                </span>
+            </div>
+
+            <div class="row align-items-end mb-3">
+                <div class="col-7">
+                    <div class="small opacity-75">Số lượt hát trong tháng ({{ loyalty.count_month }})</div>
+                    <div class="display-6 fw-bold">{{ loyalty.visit_count }} <span class="fs-6 fw-normal">lượt</span>
+                    </div>
+                </div>
+                <div class="col-5 text-end">
+                    <div class="small opacity-75">Mức chiết khấu</div>
+                    <div class="fs-4 fw-bold">{{ loyalty.discount_percent }}%</div>
+                </div>
+            </div>
+
+            <div class="progress bg-white bg-opacity-25" style="height: 10px;">
+                <div class="progress-bar bg-warning" role="progressbar" style="width: {{ loyalty.progress_pct }}%">
+                </div>
+            </div>
+        </div>
+
+        {% if loyalty.is_vip %}
+        <div class="alert alert-success shadow-sm mb-0">
+            <i class="bi bi-award-fill me-1"></i>
+            <strong>Đang hưởng ưu đãi giảm {{ loyalty.discount_percent }}% tổng hóa đơn!</strong>
+            Bạn đã đạt từ {{ loyalty.vip_threshold }} lượt trong tháng này ({{ loyalty.visit_count }} lượt). Hệ thống
+            sẽ tự động khấu trừ {{ loyalty.discount_percent }}% khi thu ngân lập hóa đơn tổng.
+        </div>
+        {% else %}
+        <div class="alert alert-info shadow-sm mb-0">
+            <i class="bi bi-info-circle-fill me-1"></i>
+            Còn <strong>{{ loyalty.remaining_visits }} lượt</strong> nữa trong tháng này để đạt mốc {{
+            loyalty.vip_threshold }} lượt và mở khóa ưu đãi <strong>giảm {{ loyalty.discount_percent }}% tổng hóa
+                đơn</strong>!
+        </div>
+        {% endif %}
+        {% else %}
+        <div class="card mb-card p-4">
+            <p class="mb-0 text-muted">Tài khoản này không sử dụng Thẻ thân thiết khách hàng.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

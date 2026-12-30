@@ -1,10 +1,70 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <title>Title</title>
-</head>
-<body>
+{% extends 'layout/base.html' %}
 
-</body>
-</html>
+{% block title %}Đăng ký khách hàng{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card mb-card p-4">
+            <div class="text-center mb-3">
+                <h2 class="fw-bold text-mb mb-1">Đăng ký Tài khoản Khách hàng</h2>
+                <p class="text-muted small mb-0">Nhận ngay Thẻ thân thiết tích lượt giảm 5% tổng hóa đơn khi vượt 10 lượt/tháng</p>
+            </div>
+
+            <form method="post" action="/register" enctype="multipart/form-data">
+                <div class="form-floating mb-3">
+                    <input type="text" class="form-control" id="full_name" placeholder="Họ và tên" name="full_name" required>
+                    <label for="full_name">Họ và tên</label>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="text" class="form-control" id="username" placeholder="Tên đăng nhập"
+                                name="username" required>
+                            <label for="username">Tên đăng nhập</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="tel" class="form-control" id="phone" placeholder="Số điện thoại"
+                                name="phone" required>
+                            <label for="phone">Số điện thoại</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-floating mb-3">
+                    <input type="email" class="form-control" id="email" placeholder="Email" name="email" required>
+                    <label for="email">Địa chỉ Email</label>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="password" class="form-control" id="password" placeholder="Mật khẩu"
+                                name="password" required>
+                            <label for="password">Mật khẩu</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-floating">
+                            <input type="password" class="form-control" id="confirm" placeholder="Xác nhận mật khẩu"
+                                name="confirm" required>
+                            <label for="confirm">Xác nhận mật khẩu</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label for="avatar" class="form-label small text-muted mb-1">Ảnh đại diện (tùy chọn)</label>
+                    <input type="file" class="form-control" id="avatar" name="avatar" accept="image/*">
+                </div>
+                <button type="submit" class="btn btn-mb w-100 py-2 fw-semibold">
+                    <i class="bi bi-person-check me-1"></i>Tạo tài khoản
+                </button>
+            </form>
+
+            <div class="text-center mt-3 small">
+                Đã có tài khoản? <a href="/login" class="text-mb fw-semibold">Đăng nhập</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

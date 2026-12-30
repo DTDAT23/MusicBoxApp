@@ -2,12 +2,14 @@ import hashlib
 from datetime import datetime
 
 import cloudinary.uploader
+from sqlalchemy import and_, func, or_
 
 from musicboxapp import app, db
 from musicboxapp.models import (
     Booking,
     BookingStEnum,
     DepositTransaction,
+    Invoice,
     MembershipCard,
     PaymentStEnum,
     Room,
@@ -140,6 +142,10 @@ def is_room_available(room, start_dt=None, end_dt=None, exclude_booking_id=None)
 
 
 def create_booking(customer_id, room, start_dt, end_dt, deposit_amount, payment_method, note=None):
+    now_dt = datetime.now().replace(second=0, microsecond=0)
+    if not start_dt or not end_dt or start_dt < now_dt or end_dt <= start_dt:
+        raise ValueError("Thời gian đặt phòng không hợp lệ.")
+
     booking = Booking(
         customer_id=customer_id,
         room_id=room.id,
@@ -186,3 +192,88 @@ def cancel_booking(booking):
     booking.status = BookingStEnum.CANCELLED
     db.session.commit()
     return booking
+
+
+def stats_revenue_by_room(start_dt, end_dt):
+    return (
+        db.session.query(
+            Room.id,
+            Room.room_number,
+            RoomType.name,
+            func.count(Invoice.id),
+            func.coalesce(func.sum(Invoice.room_amount), 0),
+            func.coalesce(func.sum(Invoice.food_amount), 0),
+            func.coalesce(func.sum(Invoice.discount_amount), 0),
+            func.coalesce(func.sum(Invoice.total_amount), 0),
+        )
+        .join(RoomType, Room.room_type_id == RoomType.id)
+        .outerjoin(Booking, Booking.room_id == Room.id)
+        .outerjoin(
+            Invoice,
+            and_(
+                Invoice.booking_id == Booking.id,
+                Invoice.status == PaymentStEnum.PAID,
+                Invoice.created_at >= start_dt,
+                Invoice.created_at < end_dt,
+            ),
+        )
+        .group_by(Room.id, Room.room_number, RoomType.name)
+        .order_by(Room.id.asc())
+        .all()
+    )
+
+
+def stats_daily_usage_trend(week_start_dt, week_end_dt):
+    day_col = func.date(Invoice.created_at)
+    return (
+        db.session.query(
+            day_col,
+            func.count(Invoice.id),
+            func.coalesce(func.sum(Invoice.total_amount), 0),
+        )
+        .filter(
+            Invoice.status == PaymentStEnum.PAID,
+            Invoice.created_at >= week_start_dt,
+            Invoice.created_at < week_end_dt,
+        )
+        .group_by(day_col)
+        .order_by(day_col.asc())
+        .all()
+    )
+
+
+def load_card_usage_history(kw=None, month=None):
+    query = (
+        Invoice.query.join(Booking, Invoice.booking_id == Booking.id)
+        .join(Room, Booking.room_id == Room.id)
+        .join(User, Booking.customer_id == User.id)
+        .join(MembershipCard, MembershipCard.customer_id == User.id)
+        .filter(
+            Invoice.status == PaymentStEnum.PAID,
+            or_(
+                Invoice.membership_visit_counted.is_(True),
+                Invoice.discount_amount > 0,
+            ),
+        )
+    )
+
+    if kw:
+        pattern = f"%{kw.strip()}%"
+        query = query.filter(
+            or_(
+                MembershipCard.card_number.ilike(pattern),
+                User.full_name.ilike(pattern),
+                User.username.ilike(pattern),
+                User.phone.ilike(pattern),
+            )
+        )
+
+    if month:
+        start_dt = datetime.strptime(f"{month}-01", "%Y-%m-%d")
+        if start_dt.month == 12:
+            end_dt = start_dt.replace(year=start_dt.year + 1, month=1)
+        else:
+            end_dt = start_dt.replace(month=start_dt.month + 1)
+        query = query.filter(Invoice.created_at >= start_dt, Invoice.created_at < end_dt)
+
+    return query.order_by(Invoice.created_at.desc(), Invoice.id.desc()).all()

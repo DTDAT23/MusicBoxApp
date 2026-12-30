@@ -1,0 +1,122 @@
+{% extends 'layout/base.html' %}
+
+{% block title %}Đặt phòng {{ room.room_number }}{% endblock %}
+
+{% block content %}
+<nav aria-label="breadcrumb" class="mb-3">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item"><a href="/" class="text-decoration-none">Trang chủ</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Đặt phòng {{ room.room_number }}</li>
+    </ol>
+</nav>
+
+<form method="post" action="/booking/{{ room.id }}" id="bookingForm"
+    data-hourly-rate="{{ room.room_type.hourly_price }}"
+    data-vip-discount="{{ loyalty.discount_rate if loyalty else 0 }}">
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="card mb-card p-4">
+                <div class="d-flex align-items-center gap-3 mb-3 pb-3 border-bottom">
+                    <img src="{{ room.image }}" width="96" height="72" class="rounded object-fit-cover"
+                        alt="Phòng {{ room.room_number }}">
+                    <div>
+                        <span class="badge bg-dark mb-1">{{ room.room_type.name }}</span>
+                        <h4 class="fw-bold mb-0">Phòng {{ room.room_number }}</h4>
+                        <div class="small text-muted">
+                            Đơn giá: <strong class="text-mb">{{ room.price_formatted }} VNĐ/giờ</strong>
+                            &bull; Tối đa {{ room.room_type.capacity }} khách
+                        </div>
+                    </div>
+                </div>
+
+                <h5 class="fw-bold mb-3"><i class="bi bi-calendar-event text-mb me-2"></i>Thông tin Phiếu đặt phòng</h5>
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label for="start_time" class="form-label fw-semibold">Giờ bắt đầu</label>
+                        <input type="datetime-local" class="form-control" id="start_time" name="start_time"
+                            min="{{ defaults.min_time }}" value="{{ defaults.start_time }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="end_time" class="form-label fw-semibold">Giờ kết thúc</label>
+                        <input type="datetime-local" class="form-control" id="end_time" name="end_time"
+                            min="{{ defaults.min_time }}" value="{{ defaults.end_time }}" required>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label for="guest_count" class="form-label fw-semibold">Số lượng khách (tối đa {{ room.room_type.capacity }} người)</label>
+                    <input type="number" class="form-control" id="guest_count" name="guest_count" min="1"
+                        max="{{ room.room_type.capacity }}" value="{{ defaults.guest_count }}" required>
+                </div>
+
+                <div class="mb-3">
+                    <label for="note" class="form-label fw-semibold">Ghi chú (tùy chọn)</label>
+                    <input type="text" class="form-control" id="note" name="note" value="{{ defaults.note }}" placeholder="VD: Sinh nhật, chuẩn bị thêm micro...">
+                </div>
+
+                <h5 class="fw-bold mt-3 mb-2"><i class="bi bi-qr-code-scan text-mb me-2"></i>Phương thức thanh toán cọc (30%)</h5>
+                <div class="row g-2">
+                    <div class="col-md-6">
+                        <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 cursor-pointer">
+                            <input class="form-check-input mt-0" type="radio" name="payment_method" value="QR_BANK" checked>
+                            <span><i class="bi bi-bank me-1 text-primary"></i>Chuyển khoản VietQR</span>
+                        </label>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="border rounded p-3 d-flex align-items-center gap-2 w-100 cursor-pointer">
+                            <input class="form-check-input mt-0" type="radio" name="payment_method" value="MOMO">
+                            <span><i class="bi bi-wallet2 me-1 text-danger"></i>Ví điện tử MoMo</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="card mb-card p-4">
+                <h5 class="fw-bold mb-3">Tóm tắt &amp; Giao dịch cọc</h5>
+
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Số giờ hát dự kiến:</span>
+                    <strong id="calcHours">-- giờ</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Tạm tính tiền phòng:</span>
+                    <strong id="calcRoomTotal">0 VNĐ</strong>
+                </div>
+
+                {% if loyalty and loyalty.is_vip %}
+                <div class="alert alert-success py-2 px-3 small mb-2">
+                    <i class="bi bi-stars me-1"></i>
+                    <strong>Thẻ VIP ({{ loyalty.visit_count }} lượt/tháng):</strong>
+                    Bạn được giảm <strong>{{ loyalty.discount_percent }}%</strong> trên tổng hóa đơn khi thanh toán tại quầy (ước tính giảm <span id="calcVipSave">0</span> VNĐ tiền phòng).
+                </div>
+                {% elif loyalty %}
+                <div class="alert alert-light border py-2 px-3 small mb-2">
+                    <i class="bi bi-info-circle me-1"></i>
+                    Thẻ của bạn có <strong>{{ loyalty.visit_count }}/{{ loyalty.vip_threshold }}</strong> lượt trong tháng. Đạt từ {{ loyalty.vip_threshold }} lượt sẽ được giảm {{ loyalty.discount_percent }}% tổng hóa đơn.
+                </div>
+                {% endif %}
+
+                <hr>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <div>
+                        <div class="fw-bold">Tiền cọc cần thanh toán (30%)</div>
+                        <div class="small text-muted">Trừ trực tiếp vào hóa đơn tổng khi trả phòng</div>
+                    </div>
+                    <span class="fs-4 fw-bold text-danger" id="calcDeposit">0 VNĐ</span>
+                </div>
+
+                <div class="bg-light rounded p-3 text-center mb-3">
+                        <img src="{{ url_for('static', filename='vietqr.png') }}" alt="VietQR" class="ms-auto" style="height: 200px;">
+                    <div class="small text-muted mt-1">Nội dung CK: <code>COC {{ room.room_number }} {{ current_user.username }}</code></div>
+                </div>
+
+                <button type="submit" class="btn btn-mb w-100 py-2 fw-semibold">
+                    <i class="bi bi-shield-check me-1"></i>Xác nhận Thanh toán Cọc &amp; Đặt phòng
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+{% endblock %}

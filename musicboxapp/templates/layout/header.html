@@ -17,6 +17,12 @@
                 {% for rt in room_types | default([]) %}
                 <li class="nav-item">
                     <a class="nav-link {% if request.args.get('room_type_id') == (rt.id ~ '') %}active{% endif %}"
+                    <a class="nav-link {% if request.path == '/' and not selected_room_type_id %}active{% endif %}"
+                        href="/">Khám phá phòng</a>
+                </li>
+                {% for rt in room_types %}
+                <li class="nav-item">
+                    <a class="nav-link {% if selected_room_type_id == rt.id %}active{% endif %}"
                         href="/?room_type_id={{ rt.id }}">{{ rt.name }}</a>
                 </li>
                 {% endfor %}
@@ -24,6 +30,7 @@
                 {% if current_user.is_authenticated %}
                 <li class="nav-item">
                     <a class="nav-link {% if request.path.startswith('/my-bookings') %}active{% endif %}"
+                    <a class="nav-link {% if request.path == '/my-bookings' %}active{% endif %}"
                         href="/my-bookings">
                         <i class="bi bi-calendar2-check me-1"></i>Phiếu đặt của tôi
                     </a>
