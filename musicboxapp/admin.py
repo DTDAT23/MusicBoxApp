@@ -5,7 +5,7 @@ from flask_login import current_user, logout_user
 from wtforms import FloatField
 
 from musicboxapp import app, db, utils
-from musicboxapp.models import MembershipCard, Room, UserRoleEnum
+from musicboxapp.models import MembershipCard, Room, UserRoleEnum, User
 
 
 def is_admin():

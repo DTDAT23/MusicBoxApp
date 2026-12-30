@@ -31,8 +31,58 @@ def common_responses():
         "room_types": dao.load_room_types(),
         "selected_room_type_id": request.args.get("room_type_id", type=int),
         "is_staff": is_staff,
+        "UserRoleEnum": UserRoleEnum,
     }
 
+@app.route(
+    "/cashier/bookings/<int:booking_id>/check-in",
+    methods=["POST"],
+)
+@login_required
+def check_in_booking_process(booking_id):
+    if current_user.user_role not in (
+        UserRoleEnum.ADMIN,
+        UserRoleEnum.CASHIER,
+    ):
+        flash("Bạn không có quyền check-in phòng.", "danger")
+        return redirect("/")
+
+    try:
+        booking, invoice, error = dao.check_in_booking(
+            booking_id=booking_id,
+            cashier_id=current_user.id,
+        )
+    except Exception:
+        db.session.rollback()
+        flash("Có lỗi khi check-in và mở hóa đơn.", "danger")
+        return redirect("/cashier/bookings")
+
+    if error:
+        flash(error, "warning")
+    else:
+        flash(
+            f"Đã check-in phòng {booking.room.room_number}. "
+            f"Hóa đơn #{invoice.id} đang mở.",
+            "success",
+        )
+
+    return redirect("/cashier/bookings")
+
+@app.route("/cashier/bookings")
+@login_required
+def cashier_bookings_view():
+    if current_user.user_role not in (
+        UserRoleEnum.ADMIN,
+        UserRoleEnum.CASHIER,
+    ):
+        flash("Bạn không có quyền xem danh sách nhận phòng.", "danger")
+        return redirect("/")
+
+    bookings = dao.get_bookings_waiting_checkin()
+    return render_template(
+        "cashier/bookings.html",
+        bookings=bookings,
+    )
 
 @app.route("/")
 def index():

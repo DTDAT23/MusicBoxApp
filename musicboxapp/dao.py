@@ -193,6 +193,57 @@ def cancel_booking(booking):
     db.session.commit()
     return booking
 
+def get_bookings_waiting_checkin():
+    return (
+        Booking.query
+        .filter_by(status=BookingStEnum.CONFIRMED)
+        .order_by(Booking.start_time.asc())
+        .all()
+    )
+
+def check_in_booking(booking_id, cashier_id):
+    booking = db.session.get(Booking, booking_id)
+
+    if booking is None:
+        return None, None, "Không tìm thấy phiếu đặt phòng."
+
+    if booking.status == BookingStEnum.CHECKED_IN:
+        invoice = booking.invoice
+
+        if invoice and invoice.status == PaymentStEnum.PENDING:
+            return booking, invoice, None
+
+        return None, None, "Booking đã check-in nhưng không có hóa đơn đang mở."
+
+    if booking.status != BookingStEnum.CONFIRMED:
+        return None, None, "Chỉ có thể check-in booking đã xác nhận."
+
+    if booking.room.status == RoomStEnum.MAINTENANCE:
+        return None, None, "Phòng đang bảo trì."
+
+    if booking.room.status == RoomStEnum.IN_USE:
+        return None, None, "Phòng đang có booking khác sử dụng."
+
+    if booking.invoice is not None:
+        return None, None, "Booking này đã có hóa đơn."
+
+    booking.status = BookingStEnum.CHECKED_IN
+    booking.room.status = RoomStEnum.IN_USE
+
+    invoice = Invoice(
+        booking=booking,
+        cashier_id=cashier_id,
+        status=PaymentStEnum.PENDING,
+        room_amount=0,
+        food_amount=0,
+        discount_amount=0,
+        total_amount=0,
+    )
+
+    db.session.add(invoice)
+    db.session.commit()
+
+    return booking, invoice, None
 
 def stats_revenue_by_room(start_dt, end_dt):
     return (

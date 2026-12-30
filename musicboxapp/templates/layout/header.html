@@ -12,41 +12,55 @@
             <ul class="navbar-nav me-auto mb-2 mb-lg-0">
                 <li class="nav-item">
                     <a class="nav-link {% if request.path == '/' and not request.args.get('room_type_id') %}active{% endif %}"
-                        href="/">Khám phá phòng</a>
+                       href="/">
+                        Khám phá phòng
+                    </a>
                 </li>
+
                 {% for rt in room_types | default([]) %}
                 <li class="nav-item">
                     <a class="nav-link {% if request.args.get('room_type_id') == (rt.id ~ '') %}active{% endif %}"
-                    <a class="nav-link {% if request.path == '/' and not selected_room_type_id %}active{% endif %}"
-                        href="/">Khám phá phòng</a>
-                </li>
-                {% for rt in room_types %}
-                <li class="nav-item">
-                    <a class="nav-link {% if selected_room_type_id == rt.id %}active{% endif %}"
-                        href="/?room_type_id={{ rt.id }}">{{ rt.name }}</a>
+                       href="/?room_type_id={{ rt.id }}">
+                        {{ rt.name }}
+                    </a>
                 </li>
                 {% endfor %}
 
                 {% if current_user.is_authenticated %}
-                <li class="nav-item">
-                    <a class="nav-link {% if request.path.startswith('/my-bookings') %}active{% endif %}"
-                    <a class="nav-link {% if request.path == '/my-bookings' %}active{% endif %}"
-                        href="/my-bookings">
-                        <i class="bi bi-calendar2-check me-1"></i>Phiếu đặt của tôi
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link {% if request.path == '/loyalty' %}active{% endif %}" href="/loyalty">
-                        <i class="bi bi-stars text-warning me-1"></i>Thẻ thân thiết
-                    </a>
-                </li>
-                {% if current_user.user_role in [UserRoleEnum.ADMIN, UserRoleEnum.CASHIER] %}
-                <li class="nav-item">
-                    <a class="nav-link text-warning fw-semibold" href="/admin">
-                        <i class="bi bi-speedometer2 me-1"></i>Quản trị
-                    </a>
-                </li>
-                {% endif %}
+                   {% if current_user.user_role == UserRoleEnum.CUSTOMER %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.path.startswith('/my-bookings') %}active{% endif %}"
+                           href="/my-bookings">
+                            <i class="bi bi-calendar2-check me-1"></i>
+                            Phiếu đặt của tôi
+                        </a>
+                    </li>
+
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.path == '/loyalty' %}active{% endif %}"
+                           href="/loyalty">
+                            <i class="bi bi-stars text-warning me-1"></i>
+                            Thẻ thân thiết
+                        </a>
+                    </li>
+                    {% endif %}
+
+                    {% if current_user.user_role in [UserRoleEnum.ADMIN, UserRoleEnum.CASHIER] %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{{ url_for('cashier_bookings_view') }}">
+                            Booking chờ check-in
+                        </a>
+                    </li>
+                    {% endif %}
+
+                    {% if current_user.user_role == UserRoleEnum.ADMIN %}
+                    <li class="nav-item">
+                        <a class="nav-link text-warning fw-semibold" href="/admin">
+                            <i class="bi bi-speedometer2 me-1"></i>
+                            Quản trị
+                        </a>
+                    </li>
+                    {% endif %}
                 {% endif %}
             </ul>
 
