@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import cloudinary.uploader
 from sqlalchemy import and_, func, or_
@@ -185,8 +185,36 @@ def create_booking(customer_id, room, start_dt, end_dt, deposit_amount, payment_
     db.session.commit()
     return booking, deposit
 
+def _cancel_overdue_booking(booking):
+    booking.status = BookingStEnum.CANCELLED
+
+    if booking.room.status not in (
+        RoomStEnum.IN_USE,
+        RoomStEnum.MAINTENANCE,
+    ):
+        booking.room.status = RoomStEnum.AVAILABLE
+
+
+def expire_overdue_bookings():
+    now_dt = datetime.now()
+    cutoff_time = now_dt - timedelta(hours=1)
+
+    overdue_bookings = Booking.query.filter(
+        Booking.status == BookingStEnum.CONFIRMED,
+        Booking.start_time < cutoff_time,
+    ).all()
+
+    for booking in overdue_bookings:
+        _cancel_overdue_booking(booking)
+
+    if overdue_bookings:
+        db.session.commit()
+
+    return len(overdue_bookings)
 
 def get_bookings_by_customer(customer_id):
+    expire_overdue_bookings()
+
     return (
         Booking.query.filter_by(customer_id=customer_id)
         .order_by(Booking.id.desc())
@@ -210,6 +238,8 @@ def cancel_booking(booking):
     return booking
 
 def get_bookings_waiting_checkin():
+    expire_overdue_bookings()
+
     return (
         Booking.query
         .filter_by(status=BookingStEnum.CONFIRMED)
@@ -231,6 +261,9 @@ def check_in_booking(booking_id, cashier_id):
 
         return None, None, "Booking đã check-in nhưng không có hóa đơn đang mở."
 
+    if booking.status == BookingStEnum.CANCELLED:
+        return None, None, "Booking này đã bị hủy hoặc đã quá hạn check-in."
+
     if booking.status != BookingStEnum.CONFIRMED:
         return None, None, "Chỉ có thể check-in booking đã xác nhận."
 
@@ -242,6 +275,19 @@ def check_in_booking(booking_id, cashier_id):
 
     if booking.invoice is not None:
         return None, None, "Booking này đã có hóa đơn."
+
+    if (
+        booking.status == BookingStEnum.CONFIRMED
+        and datetime.now() > booking.start_time + timedelta(hours=1)
+    ):
+        _cancel_overdue_booking(booking)
+        db.session.commit()
+
+        return (
+            None,
+            None,
+            "Booking đã quá thời hạn check-in 1 tiếng và đã được hủy.",
+        )
 
     booking.status = BookingStEnum.CHECKED_IN
     booking.room.status = RoomStEnum.IN_USE
