@@ -5,7 +5,7 @@ from flask import flash, redirect, render_template, request, session, url_for
 from flask_login import current_user, login_required, login_user, logout_user
 
 from musicboxapp import app, dao, db, login, utils
-from musicboxapp.models import BookingStEnum, UserRoleEnum
+from musicboxapp.models import BookingStEnum, RoomStEnum, UserRoleEnum
 from vnqr import build_vietqr, render_qr, verify_crc
 
 from musicboxapp.utils import VIP_VISIT_THRESHOLD
@@ -36,9 +36,8 @@ def common_responses():
     ):
         room_id = session.get("tablet_room_id")
         if room_id:
-            can_order_on_tablet = (
-                dao.get_active_invoice_for_room(room_id) is not None
-            )
+            active_invoice = dao.get_active_invoice_for_room(room_id)
+            can_order_on_tablet = dao.is_invoice_service_started(active_invoice)
 
     return {
         "room_types": dao.load_room_types(),
@@ -227,6 +226,14 @@ def tablet_order_view():
         flash("Phòng này hiện không có hóa đơn đang mở.", "warning")
         return redirect("/")
 
+    if not dao.is_invoice_service_started(invoice):
+        flash(
+            f"Phòng đã check-in sớm. Dịch vụ đặt món sẽ mở đúng giờ đặt "
+            f"({invoice.booking.start_time.strftime('%H:%M')}).",
+            "warning",
+        )
+        return redirect("/")
+
     categories = dao.load_active_menu_categories()
 
     requested_category_id = utils.safe_int(
@@ -275,6 +282,13 @@ def add_to_tablet_cart():
     invoice = dao.get_active_invoice_for_room(room_id) if room_id else None
     if invoice is None:
         return {"error": "Phòng này hiện không có hóa đơn đang mở."}, 403
+    if not dao.is_invoice_service_started(invoice):
+        return {
+            "error": (
+                f"Chưa đến giờ sử dụng dịch vụ "
+                f"({invoice.booking.start_time.strftime('%H:%M')})."
+            )
+        }, 403
 
     data = request.get_json(silent=True) or {}
     menu_item_id = utils.safe_int(data.get("id"), 0)
@@ -317,6 +331,14 @@ def tablet_cart_view():
         flash("Phòng này hiện không có hóa đơn đang mở.", "warning")
         return redirect("/")
 
+    if not dao.is_invoice_service_started(invoice):
+        flash(
+            f"Phòng đã check-in sớm. Dịch vụ đặt món sẽ mở đúng giờ đặt "
+            f"({invoice.booking.start_time.strftime('%H:%M')}).",
+            "warning",
+        )
+        return redirect("/")
+
     cart = session.get("tablet_cart") or {}
 
     return render_template(
@@ -341,6 +363,13 @@ def manage_tablet_cart_item(menu_item_id):
     invoice = dao.get_active_invoice_for_room(room_id) if room_id else None
     if invoice is None:
         return {"error": "Phòng này hiện không có hóa đơn đang mở."}, 403
+    if not dao.is_invoice_service_started(invoice):
+        return {
+            "error": (
+                f"Chưa đến giờ sử dụng dịch vụ "
+                f"({invoice.booking.start_time.strftime('%H:%M')})."
+            )
+        }, 403
 
     cart = session.get("tablet_cart") or {}
     key = str(menu_item_id)
@@ -375,6 +404,14 @@ def confirm_tablet_order():
 
     if invoice is None:
         return {"status": 403, "error": "Phòng này không có hóa đơn đang mở."}, 403
+    if not dao.is_invoice_service_started(invoice):
+        return {
+            "status": 403,
+            "error": (
+                f"Chưa đến giờ sử dụng dịch vụ "
+                f"({invoice.booking.start_time.strftime('%H:%M')})."
+            ),
+        }, 403
 
     cart = session.get("tablet_cart") or {}
     if not cart:
@@ -526,6 +563,9 @@ def booking_view(room_id):
     if not room:
         flash("Không tìm thấy phòng hát yêu cầu!", "danger")
         return redirect("/")
+    if room.status == RoomStEnum.MAINTENANCE and request.method == "GET":
+        flash("Phòng hát này đang bảo trì, vui lòng chọn phòng khác!", "warning")
+        return redirect("/")
 
     max_capacity = room.room_type.capacity
     now_dt = datetime.now().replace(second=0, microsecond=0)
@@ -568,15 +608,26 @@ def booking_view(room_id):
 
     room.price_formatted = f"{room.room_type.hourly_price:,.0f}"
     loyalty = utils.get_loyalty_info(current_user)
-    base_dt = (now_dt + timedelta(hours=1)).replace(minute=0)
+    active_bookings = dao.load_active_room_bookings(room.id, now_dt)
+    schedule = utils.build_room_booking_schedule(active_bookings, now_dt)
+    start_default = request.form.get("start_time") or request.args.get("start_time") or schedule["default_start"]
+    end_default = request.form.get("end_time") or request.args.get("end_time") or schedule["default_end"]
     defaults = {
         "min_time": now_dt.strftime("%Y-%m-%dT%H:%M"),
-        "start_time": request.form.get("start_time") or request.args.get("start_time") or base_dt.strftime("%Y-%m-%dT%H:%M"),
-        "end_time": request.form.get("end_time") or request.args.get("end_time") or (base_dt + timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M"),
+        "min_date": schedule["min_date"],
+        "booking_date": start_default[:10] if len(start_default) >= 10 else schedule["default_date"],
+        "start_time": start_default,
+        "end_time": end_default,
         "guest_count": request.form.get("guest_count") or request.args.get("capacity") or min(2, max_capacity),
         "note": request.form.get("note") or "",
     }
-    return render_template("booking.html", room=room, defaults=defaults, loyalty=loyalty)
+    return render_template(
+        "booking.html",
+        room=room,
+        defaults=defaults,
+        loyalty=loyalty,
+        booked_slots=schedule["booked_slots"],
+    )
 
 
 @app.route("/my-bookings")

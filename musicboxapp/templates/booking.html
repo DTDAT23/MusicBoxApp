@@ -12,7 +12,9 @@
 
 <form method="post" action="/booking/{{ room.id }}" id="bookingForm"
     data-hourly-rate="{{ room.room_type.hourly_price }}"
-    data-vip-discount="{{ loyalty.discount_rate if loyalty else 0 }}">
+    data-vip-discount="{{ loyalty.discount_rate if loyalty else 0 }}"
+    data-min-time="{{ defaults.min_time }}"
+    data-booked-slots='{{ booked_slots | tojson }}'>
     <div class="row g-4">
         <div class="col-lg-7">
             <div class="card mb-card p-4">
@@ -30,6 +32,34 @@
                 </div>
 
                 <h5 class="fw-bold mb-3"><i class="bi bi-calendar-event text-mb me-2"></i>Thông tin Phiếu đặt phòng</h5>
+                <div class="mb-3 p-3 bg-light rounded border">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <label for="booking_date" class="small fw-semibold mb-0">
+                                <i class="bi bi-calendar3 text-mb me-1"></i>Ngày hát:
+                            </label>
+                            <input type="date" id="booking_date" class="form-control form-control-sm"
+                                style="width: auto;" min="{{ defaults.min_date }}" value="{{ defaults.booking_date }}">
+                        </div>
+                        <span class="badge bg-primary" id="slotSelectionBadge">1 ô (1 giờ)</span>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        Mỗi ô = <strong>1 giờ</strong>. Bấm các ô liền kề để đặt nhiều giờ, bấm lại ô đầu/cuối để bớt giờ (ô xám là đã qua hoặc đã có khách):
+                    </div>
+                    <div id="roomSlotGrid" class="d-flex flex-wrap gap-2"></div>
+
+                    {% if booked_slots %}
+                    <div class="mt-2 pt-2 border-top small">
+                        <span class="text-muted me-1">Lịch đã kín của phòng:</span>
+                        {% for slot in booked_slots %}
+                        <span class="badge bg-{{ slot.status_color }} me-1 mb-1">
+                            <i class="bi bi-lock-fill me-1"></i>{{ slot.status_text }}: {{ slot.label }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                </div>
+
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label for="start_time" class="form-label fw-semibold">Giờ bắt đầu</label>
@@ -41,6 +71,11 @@
                         <input type="datetime-local" class="form-control" id="end_time" name="end_time"
                             min="{{ defaults.min_time }}" value="{{ defaults.end_time }}" required>
                     </div>
+                </div>
+
+                <div id="slotConflictAlert" class="alert alert-danger py-2 px-3 small d-none mb-3">
+                    <i class="bi bi-exclamation-triangle-fill me-1"></i>
+                    <span id="slotConflictText">Khung giờ bạn chọn bị trùng với lịch đã đặt của phòng này!</span>
                 </div>
 
                 <div class="mb-3">
@@ -112,7 +147,7 @@
                     <div class="small text-muted mt-1">Nội dung CK: <code>COC {{ room.room_number }} {{ current_user.username }}</code></div>
                 </div>
 
-                <button type="submit" class="btn btn-mb w-100 py-2 fw-semibold">
+                <button type="submit" id="bookingSubmitBtn" class="btn btn-mb w-100 py-2 fw-semibold">
                     <i class="bi bi-shield-check me-1"></i>Xác nhận Thanh toán Cọc &amp; Đặt phòng
                 </button>
             </div>

@@ -20,6 +20,8 @@ from musicboxapp.models import (
 )
 from musicboxapp.utils import VIP_VISIT_THRESHOLD
 
+EARLY_CHECKIN_MINUTES = 5
+
 
 def hash_password(password):
     return hashlib.md5(password.strip().encode("utf-8")).hexdigest()
@@ -141,7 +143,7 @@ def is_room_available(room, start_dt=None, end_dt=None, exclude_booking_id=None)
     if room.status == RoomStEnum.MAINTENANCE:
         return False
     if not start_dt or not end_dt:
-        return room.status == RoomStEnum.AVAILABLE
+        return True
     if end_dt <= start_dt:
         return False
 
@@ -155,6 +157,20 @@ def is_room_available(room, start_dt=None, end_dt=None, exclude_booking_id=None)
         query = query.filter(Booking.id != exclude_booking_id)
 
     return query.first() is None
+
+
+def load_active_room_bookings(room_id, from_dt=None):
+    expire_overdue_bookings()
+    cutoff = from_dt or datetime.now()
+    return (
+        Booking.query.filter(
+            Booking.room_id == room_id,
+            Booking.status.notin_([BookingStEnum.CANCELLED, BookingStEnum.COMPLETED]),
+            Booking.end_time > cutoff,
+        )
+        .order_by(Booking.start_time.asc())
+        .all()
+    )
 
 
 def create_booking(customer_id, room, start_dt, end_dt, deposit_amount, payment_method, note=None):
@@ -276,9 +292,20 @@ def check_in_booking(booking_id, cashier_id):
     if booking.invoice is not None:
         return None, None, "Booking này đã có hóa đơn."
 
+    now_dt = datetime.now()
+    earliest_checkin = booking.start_time - timedelta(minutes=EARLY_CHECKIN_MINUTES)
+
+    if now_dt < earliest_checkin:
+        return (
+            None,
+            None,
+            f"Chưa đến thời gian check-in. Chỉ được nhận phòng trước tối đa "
+            f"{EARLY_CHECKIN_MINUTES} phút (từ {earliest_checkin.strftime('%d/%m/%Y %H:%M')}).",
+        )
+
     if (
         booking.status == BookingStEnum.CONFIRMED
-        and datetime.now() > booking.start_time + timedelta(hours=1)
+        and now_dt > booking.start_time + timedelta(hours=1)
     ):
         _cancel_overdue_booking(booking)
         db.session.commit()
@@ -287,6 +314,18 @@ def check_in_booking(booking_id, cashier_id):
             None,
             None,
             "Booking đã quá thời hạn check-in 1 tiếng và đã được hủy.",
+        )
+
+    if now_dt < booking.start_time and not is_room_available(
+        booking.room,
+        now_dt,
+        booking.start_time,
+        exclude_booking_id=booking.id,
+    ):
+        return (
+            None,
+            None,
+            "Phòng đang vướng lịch đặt của ca trước, chưa thể check-in sớm.",
         )
 
     booking.status = BookingStEnum.CHECKED_IN
@@ -319,9 +358,21 @@ def get_active_menu_item(menu_item_id):
     )
 
 
+def is_invoice_service_started(invoice, now_dt=None):
+    if invoice is None or invoice.booking is None:
+        return False
+    current = now_dt or datetime.now()
+    return current >= invoice.booking.start_time
+
+
 def add_menu_item_to_invoice(invoice, menu_item, quantity):
     if invoice.status != PaymentStEnum.PENDING:
         raise ValueError("Hóa đơn không còn mở.")
+
+    if not is_invoice_service_started(invoice):
+        raise ValueError(
+            f"Chưa đến giờ sử dụng dịch vụ ({invoice.booking.start_time.strftime('%H:%M')})."
+        )
 
     if quantity < 1:
         raise ValueError("Số lượng phải lớn hơn 0.")
@@ -395,6 +446,11 @@ def load_active_menu_items(category_id=None, page=1, page_size=8):
 def confirm_tablet_cart(invoice, cart):
     if invoice.status != PaymentStEnum.PENDING:
         raise ValueError("Hóa đơn không còn mở.")
+
+    if not is_invoice_service_started(invoice):
+        raise ValueError(
+            f"Chưa đến giờ sử dụng dịch vụ ({invoice.booking.start_time.strftime('%H:%M')})."
+        )
 
     if not cart:
         raise ValueError("Giỏ món đang trống.")
