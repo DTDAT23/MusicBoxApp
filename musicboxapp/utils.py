@@ -90,6 +90,46 @@ def prepare_booking_item(booking):
     return booking
 
 
+def build_room_booking_schedule(bookings, now_dt):
+    booked_slots = []
+    for b in bookings:
+        status_text = "Đang hát" if b.status == BookingStEnum.CHECKED_IN else "Đã đặt"
+        status_color = "warning text-dark" if b.status == BookingStEnum.CHECKED_IN else "danger"
+        booked_slots.append(
+            {
+                "start_iso": b.start_time.strftime("%Y-%m-%dT%H:%M"),
+                "end_iso": b.end_time.strftime("%Y-%m-%dT%H:%M"),
+                "label": f"{b.start_time.strftime('%d/%m %H:%M')} – {b.end_time.strftime('%H:%M')}",
+                "status_text": status_text,
+                "status_color": status_color,
+            }
+        )
+
+    candidate_start = (now_dt + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+    if candidate_start.hour < 9:
+        candidate_start = candidate_start.replace(hour=9)
+    candidate_end = candidate_start + timedelta(hours=1)
+
+    for b in bookings:
+        if b.start_time < candidate_end and b.end_time > candidate_start:
+            shifted = b.end_time.replace(second=0, microsecond=0)
+            if shifted.minute > 0:
+                shifted = (shifted + timedelta(hours=1)).replace(minute=0)
+            if shifted.hour < 9:
+                shifted = shifted.replace(hour=9)
+            if shifted > candidate_start:
+                candidate_start = shifted
+                candidate_end = candidate_start + timedelta(hours=1)
+
+    return {
+        "booked_slots": booked_slots,
+        "default_date": candidate_start.strftime("%Y-%m-%d"),
+        "min_date": now_dt.strftime("%Y-%m-%d"),
+        "default_start": candidate_start.strftime("%Y-%m-%dT%H:%M"),
+        "default_end": candidate_end.strftime("%Y-%m-%dT%H:%M"),
+    }
+
+
 def format_vnd(amount):
     return f"{float(amount or 0):,.0f}"
 
