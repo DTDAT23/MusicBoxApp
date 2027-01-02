@@ -1,4 +1,4 @@
-import hashlib
+import hashlib, secrets
 from datetime import datetime, timedelta
 
 import cloudinary.uploader
@@ -15,7 +15,7 @@ from musicboxapp.models import (
     Room,
     RoomStEnum,
     RoomType,
-    User,
+    User,UserIdentity,
     UserRoleEnum, MenuCategory, InvoiceItem, MenuItem,
 )
 from musicboxapp.utils import VIP_VISIT_THRESHOLD
@@ -138,6 +138,146 @@ def load_rooms(kw=None, room_type_id=None, capacity=None, page=1):
         .all()
     )
 
+def get_or_create_google_user(profile):
+    sub = str(profile.get("sub") or "").strip()
+    email = str(profile.get("email") or "").strip().lower()
+    picture = str(profile.get("picture") or "").strip()
+
+    if not sub or not email or profile.get("email_verified") is not True:
+        raise ValueError(
+            "Google chưa xác minh email hoặc thiếu thông tin tài khoản."
+        )
+
+    identity = UserIdentity.query.filter_by(
+        provider="google",
+        provider_user_id=sub,
+    ).first()
+
+    if identity:
+        if identity.user.user_role != UserRoleEnum.CUSTOMER:
+            raise ValueError(
+                "Tài khoản nhân viên không đăng nhập bằng Google."
+            )
+        picture = str(profile.get("picture") or "").strip()
+        if picture:
+            identity.user.avatar = picture
+            db.session.commit()
+
+        return identity.user
+
+    user = User.query.filter(func.lower(User.email) == email).first()
+
+    if user:
+        if user.user_role != UserRoleEnum.CUSTOMER:
+            raise ValueError(
+                "Tài khoản nhân viên không đăng nhập bằng Google."
+            )
+
+        picture = str(profile.get("picture") or "").strip()
+        if picture:
+            identity.user.avatar = picture
+            db.session.commit()
+
+        existing_google_identity = UserIdentity.query.filter_by(
+            user_id=user.id,
+            provider="google",
+        ).first()
+
+        if existing_google_identity:
+            if existing_google_identity.provider_user_id != sub:
+                raise ValueError(
+                    "Email này đã liên kết với tài khoản Google khác."
+                )
+        else:
+            db.session.add(
+                UserIdentity(
+                    provider="google",
+                    provider_user_id=sub,
+                    user_id=user.id,
+                )
+            )
+            db.session.commit()
+
+        return user
+
+    username = f"google_{sub[-20:]}"
+    suffix = 1
+
+    while get_user_by_username(username):
+        username = f"google_{sub[-14:]}_{suffix}"
+        suffix += 1
+
+    name = str(profile.get("name") or email.split("@")[0]).strip()[:100]
+
+    user = User(
+        full_name=name,
+        username=username,
+        password=hash_password(secrets.token_urlsafe(48)),
+        email=email,
+        phone=None,
+        avatar=picture or None,
+        user_role=UserRoleEnum.CUSTOMER,
+    )
+
+    db.session.add(user)
+    db.session.flush()
+
+    db.session.add(
+        UserIdentity(
+            provider="google",
+            provider_user_id=sub,
+            user_id=user.id,
+        )
+    )
+    db.session.commit()
+
+    card_number = f"MB{user.id:04d}"
+    if MembershipCard.query.filter_by(card_number=card_number).first():
+        card_number = (
+            f"MB{user.id:04d}-{int(datetime.now().timestamp()) % 10000}"
+        )
+
+    db.session.add(
+        MembershipCard(
+            card_number=card_number,
+            monthly_visit_count=0,
+            count_month=datetime.now().strftime("%Y-%m"),
+            discount_percent=5,
+            active=True,
+            customer_id=user.id,
+        )
+    )
+
+    db.session.commit()
+    return user
+
+def update_user_phone(user_id, phone):
+    phone = (phone or "").strip()
+
+    if not phone:
+        raise ValueError("Số điện thoại không được để trống.")
+
+    if not phone.isdigit() or len(phone) != 10 or not phone.startswith("0"):
+        raise ValueError("Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.")
+
+    existing_user = (
+        User.query
+        .filter(User.phone == phone, User.id != user_id)
+        .first()
+    )
+
+    if existing_user:
+        raise ValueError("Số điện thoại này đã được sử dụng.")
+
+    user = db.session.get(User, user_id)
+
+    if user is None:
+        raise ValueError("Không tìm thấy tài khoản.")
+
+    user.phone = phone
+    db.session.commit()
+
+    return user
 
 def is_room_available(room, start_dt=None, end_dt=None, exclude_booking_id=None):
     if room.status == RoomStEnum.MAINTENANCE:

@@ -8,6 +8,8 @@ from musicboxapp import app, dao, db, login, utils
 from musicboxapp.models import BookingStEnum, RoomStEnum, UserRoleEnum
 from vnqr import build_vietqr, render_qr, verify_crc
 
+from authlib.integrations.base_client.errors import OAuthError
+from musicboxapp.oauth_service import ( fetch_google_profile, get_google_authorize_redirect,)
 from musicboxapp.utils import VIP_VISIT_THRESHOLD
 
 @login.user_loader
@@ -461,22 +463,14 @@ def index():
     page_size = app.config.get("PAGE_SIZE", 6)
     total_pages = max(1, math.ceil(total_rooms / page_size))
 
-    filters = {
-        "kw": kw,
+    filters = { "kw": kw,
         "room_type_id": room_type_id,
         "room_type_raw": room_type_raw,
         "capacity": capacity_raw,
         "start_time": start_str,
         "end_time": end_str,
     }
-    return render_template(
-        "index.html",
-        rooms=rooms,
-        pages=total_pages,
-        current_page=page,
-        filters=filters,
-    )
-
+    return render_template( "index.html", rooms=rooms, pages=total_pages, current_page=page, filters=filters,)
 
 @app.route("/login", methods=["GET", "POST"])
 def login_view():
@@ -529,14 +523,7 @@ def register_view():
             flash(f"Số điện thoại '{phone}' đã được sử dụng!", "danger")
         else:
             try:
-                dao.add_user(
-                    full_name=full_name,
-                    username=username,
-                    password=password,
-                    email=email,
-                    phone=phone,
-                    avatar_file=avatar,
-                )
+                dao.add_user( full_name=full_name, username=username, password=password, email=email, phone=phone, avatar_file=avatar,)
                 flash("Đăng ký thành công! Vui lòng đăng nhập.", "success")
                 return redirect("/login")
             except Exception:
@@ -545,13 +532,7 @@ def register_view():
 
     return render_template("register.html")
 
-qr = build_vietqr(
-    bank="Sacombank",                      
-    account="060309046873",
-    amount=150000,               
-    content="Thanh toan tien coc",
-    
-)
+qr = build_vietqr( bank="Sacombank", account="060309046873", amount=150000, content="Thanh toan tien coc",)
 print(verify_crc(qr))
 
 render_qr(qr, "compact").save("vietqr.png")
@@ -673,10 +654,61 @@ def cancel_booking_process(booking_id):
 
     return redirect("/my-bookings")
 
+@app.route("/login/google")
+def google_login():
+    if current_user.is_authenticated:
+        return redirect(url_for("index"))
 
-@app.route("/loyalty")
+    try:
+        redirect_uri = url_for("google_callback", _external=True)
+        return get_google_authorize_redirect(redirect_uri)
+    except RuntimeError:
+        app.logger.exception("Google OAuth configuration error")
+        flash("Chức năng đăng nhập Google chưa được cấu hình.", "warning")
+        return redirect(url_for("login_view"))
+
+
+@app.route("/login/google/callback")
+def google_callback():
+    if request.args.get("error"):
+        flash("Bạn đã hủy đăng nhập bằng Google.", "info")
+        return redirect(url_for("login_view"))
+
+    try:
+        profile = fetch_google_profile()
+        user = dao.get_or_create_google_user(profile)
+    except (OAuthError, ValueError, PermissionError) as ex:
+        db.session.rollback()
+        app.logger.warning("Google login was rejected: %s", type(ex).__name__)
+        flash("Không thể xác minh tài khoản Google. Vui lòng thử lại.", "danger")
+        return redirect(url_for("login_view"))
+    except Exception:
+        db.session.rollback()
+        app.logger.exception("Unexpected error during Google login")
+        flash("Có lỗi khi đăng nhập bằng Google. Vui lòng thử lại sau.", "danger")
+        return redirect(url_for("login_view"))
+
+    login_user(user)
+    return redirect(url_for("index"))
+
+
+@app.route("/loyalty", methods=["GET", "POST"])
 @login_required
 def loyalty_view():
+    if request.method == "POST":
+        phone = request.form.get("phone")
+
+        try:
+            dao.update_user_phone(current_user.id, phone)
+            flash("Đã cập nhật số điện thoại.", "success")
+        except ValueError as ex:
+            flash(str(ex), "danger")
+        except Exception:
+            db.session.rollback()
+            flash("Không thể cập nhật số điện thoại lúc này.", "danger")
+
+        return redirect(url_for("loyalty_view"))
+
     loyalty = utils.get_loyalty_info(current_user)
     return render_template("loyalty.html", loyalty=loyalty)
 
