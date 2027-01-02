@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, Integer, Enum, String, TEXT, DateTime, ForeignKey, Float, Boolean
+from sqlalchemy import Column, Integer, Enum, String, TEXT, DateTime, ForeignKey, Float, Boolean, UniqueConstraint
 from enum import Enum as RoleEnum
 
 from sqlalchemy.orm import relationship
@@ -44,18 +44,43 @@ class User(BaseModel, UserMixin):
     username = Column(String(50), nullable=False, unique=True)
     password = Column(String(255), nullable=False)
     email = Column(String(120), unique=True)
-    phone = Column(String(20), unique=True)
+    phone = Column(String(20), unique=True, nullable=False)
     avatar = Column(String(120), default='https://res.cloudinary.com/wfu9bdm7/image/upload/v1798398538/avt_default.jpg')
     user_role = Column(Enum(UserRoleEnum), default=UserRoleEnum.CUSTOMER, nullable=False)
     ca_lam = Column(String(30), nullable=True)
 
     bookings = relationship("Booking", back_populates="customer",foreign_keys="Booking.customer_id")
     invoices_as_cashier = relationship("Invoice",back_populates="cashier",foreign_keys="Invoice.cashier_id")
-    membership_card = relationship("MembershipCard", back_populates="customer",uselist=False)
+    membership_card = relationship("MembershipCard", back_populates="customer",uselist=False, cascade="all, delete-orphan")
 
+    identities = relationship( "UserIdentity", back_populates="user", cascade="all, delete-orphan", )
 
     def __str__(self):
         return self.full_name
+
+class UserIdentity(BaseModel):
+    __tablename__ = "user_identity"
+
+    provider = Column(String(30), nullable=False)
+    provider_user_id = Column(String(255), nullable=False)
+    created_at = Column(DateTime, default=datetime.now, nullable=False)
+
+    user_id = Column( Integer, ForeignKey("user.id", ondelete="CASCADE"), nullable=False, )
+
+    user = relationship("User", back_populates="identities")
+
+    __table_args__ = (
+        UniqueConstraint(
+            "provider",
+            "provider_user_id",
+            name="uq_user_identity_provider_subject",
+        ),
+        UniqueConstraint(
+            "user_id",
+            "provider",
+            name="uq_user_identity_user_provider",
+        ),
+    )
 
 class Room(BaseModel):
     room_number = Column(String(20), nullable=False, unique=True)

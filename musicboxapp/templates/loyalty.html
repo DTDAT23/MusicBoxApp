@@ -82,4 +82,35 @@
         {% endif %}
     </div>
 </div>
+
+{% if not current_user.phone %}
+<div class="card mb-card p-4 mt-4">
+    <h5 class="fw-bold">Thông tin tài khoản</h5>
+
+    <div class="alert alert-warning">
+        Bạn chưa cập nhật số điện thoại.
+    </div>
+
+    <form method="post" action="{{ url_for('loyalty_view') }}">
+        <div class="form-floating mb-3">
+            <input
+                type="tel"
+                class="form-control"
+                id="phone"
+                name="phone"
+                value="{{ current_user.phone or '' }}"
+                pattern="0[0-9]{9}"
+                maxlength="10"
+                required
+            >
+            <label for="phone">Số điện thoại</label>
+        </div>
+
+        <button type="submit" class="btn btn-mb">
+            Cập nhật số điện thoại
+        </button>
+    </form>
+</div>
+{% endif %}
+
 {% endblock %}
